@@ -71,6 +71,7 @@ class User extends Authenticatable
         'banned' => 'boolean',
         'is_admin' => 'boolean',
         'is_staff' => 'boolean',
+        'admin_permissions' => 'array',
         'remind_expire' => 'boolean',
         'remind_traffic' => 'boolean',
         'commission_auto_check' => 'boolean',
@@ -83,6 +84,69 @@ class User extends Authenticatable
     public const COMMISSION_TYPE_SYSTEM = 0;
     public const COMMISSION_TYPE_PERIOD = 1;
     public const COMMISSION_TYPE_ONETIME = 2;
+
+    /** 后台五大权限分组，以及每组在左侧菜单里对应的子项。 */
+    public const ADMIN_PERMISSION_MODULES = ['system', 'node', 'subscribe', 'user', 'software'];
+    public const ADMIN_PERMISSION_ITEMS = [
+        'system' => ['config', 'plugin', 'theme', 'notice', 'payment', 'knowledge'],
+        'node' => ['machine', 'manage', 'group', 'route'],
+        'subscribe' => ['plan', 'order', 'coupon', 'gift-card'],
+        'user' => ['manage'],
+        'software' => ['software'],
+    ];
+
+    /** 规范化后的后台权限清单：module => [子项...]。 */
+    public function adminPermissions(): array
+    {
+        $raw = $this->admin_permissions;
+        if (!is_array($raw)) {
+            return [];
+        }
+        $clean = [];
+        foreach (self::ADMIN_PERMISSION_MODULES as $module) {
+            if (!isset($raw[$module]) || !is_array($raw[$module])) {
+                continue;
+            }
+            $items = array_values(array_unique(array_filter($raw[$module], 'is_string')));
+            if ($items) {
+                $clean[$module] = $items;
+            }
+        }
+        return $clean;
+    }
+
+    /** 1 号管理员始终拥有全部权限，避免配置失误把自己锁在门外。 */
+    public function isSuperAdmin(): bool
+    {
+        return (int) $this->id === 1;
+    }
+
+    /**
+     * 老管理员没有配置过权限字段时保持原样（全部可改），
+     * 只有显式保存过权限的账号才按清单限制。
+     */
+    public function hasLegacyAdminAccess(): bool
+    {
+        return $this->admin_permissions === null;
+    }
+
+    /** 某个后台子菜单是否允许修改/保存。 */
+    public function canManageAdminModule(string $module, string $key): bool
+    {
+        if (!$this->is_admin) {
+            return false;
+        }
+        if ($this->isSuperAdmin() || $this->hasLegacyAdminAccess()) {
+            return true;
+        }
+        $permissions = $this->adminPermissions();
+        if (!$permissions) {
+            return false;
+        }
+        $items = $permissions[$module] ?? [];
+        return in_array('*', $items, true) || in_array($key, $items, true);
+    }
+
     protected function email(): Attribute
     {
         return Attribute::make(

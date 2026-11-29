@@ -220,6 +220,21 @@
       --primary-foreground: 210 40% 98%;
       --ring: 221 83% 58%;
     }
+
+    /* 用户编辑弹窗：管理员权限树（按左侧菜单分组逐项勾选） */
+    .vpscs-admin-perms { margin-top: 12px; padding: 10px 12px; border: 1px solid rgba(148,163,184,.35); border-radius: 10px; background: rgba(15,23,42,.35); font-size: 13px; }
+    html:not(.dark) .vpscs-admin-perms { background: #f8fafc; border-color: #e2e8f0; }
+    .vpscs-admin-perms-title { font-weight: 600; margin-bottom: 6px; }
+    .vpscs-perm-group { border-top: 1px solid rgba(148,163,184,.2); padding: 5px 0; }
+    .vpscs-perm-group:first-of-type { border-top: 0; }
+    .vpscs-perm-head { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 4px 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; cursor: pointer; text-align: left; }
+    .vpscs-perm-head .vpscs-perm-arrow { display: inline-block; transition: transform .15s ease; }
+    .vpscs-perm-group.open .vpscs-perm-arrow { transform: rotate(90deg); }
+    .vpscs-perm-items { display: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; padding: 6px 0 2px 10px; }
+    .vpscs-perm-group.open .vpscs-perm-items { display: grid; }
+    .vpscs-perm-items label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+    .vpscs-perm-items input { accent-color: #4f46e5; }
+    .vpscs-perm-hint { margin-top: 8px; font-size: 12px; opacity: .75; line-height: 1.5; }
   </style>
   @php
     // 用资源指纹代替手写版本号，避免 Cloudflare 边缘节点继续提供旧文件。
@@ -308,6 +323,188 @@
       new MutationObserver(function () {
         document.querySelectorAll('[role="dialog"]').forEach(enhancePlanDialog);
       }).observe(document.body, { childList: true, subtree: true });
+    })();
+
+    (function () {
+      // 用户编辑弹窗：管理员开关打开后，按后台左侧菜单逐项设置可修改权限。
+      var GROUPS = [
+        { key: 'system', label: '系统管理', items: [['config', '系统配置'], ['plugin', '插件管理'], ['theme', '主题配置'], ['notice', '公告管理'], ['payment', '支付配置'], ['knowledge', '知识库管理']] },
+        { key: 'node', label: '节点管理', items: [['machine', '服务器管理'], ['manage', '节点管理'], ['group', '权限组管理'], ['route', '路由管理']] },
+        { key: 'subscribe', label: '订阅管理', items: [['plan', '套餐管理'], ['order', '订单管理'], ['coupon', '优惠券管理'], ['gift-card', '礼品卡管理']] },
+        { key: 'user', label: '用户管理', items: [['manage', '用户管理']] },
+        { key: 'software', label: '软件管理', items: [['software', '软件管理']] }
+      ];
+
+      function findAdminField(root) {
+        var labels = root.querySelectorAll('label');
+        for (var i = 0; i < labels.length; i++) {
+          if ((labels[i].textContent || '').trim() !== '是否管理员') continue;
+          return labels[i].closest('[data-slot="form-item"]') || labels[i].parentElement || labels[i];
+        }
+        return null;
+      }
+
+      function switchOf(dialog) {
+        var field = findAdminField(dialog);
+        if (!field) return null;
+        return field.querySelector('[role="switch"]') || field.querySelector('input[type="checkbox"]');
+      }
+
+      function isAdminOn(dialog) {
+        var sw = switchOf(dialog);
+        if (!sw) return false;
+        if (sw.getAttribute('role') === 'switch') return sw.getAttribute('aria-checked') === 'true';
+        return !!sw.checked;
+      }
+
+      function applyPreset(box) {
+        var detail = window.vpscsAdminPermsDetail;
+        var perms = detail && detail.admin_permissions;
+        var all = perms === null || perms === undefined;
+        GROUPS.forEach(function (g) {
+          var group = box.querySelector('.vpscs-perm-group[data-group="' + g.key + '"]');
+          var checked = perms && typeof perms === 'object' && Array.isArray(perms[g.key]) ? perms[g.key] : [];
+          group.querySelectorAll('input[type="checkbox"]').forEach(function (input) {
+            input.checked = all || checked.indexOf(input.value) >= 0;
+          });
+        });
+      }
+
+      function buildPanel(dialog) {
+        if (!/是否管理员/.test(dialog.textContent || '')) return null;
+        if (dialog.__vpscsPermPanel && dialog.__vpscsPermPanel.isConnected) return dialog.__vpscsPermPanel;
+        var field = findAdminField(dialog);
+        if (field && !dialog.contains(field)) field = null;
+        var box = document.createElement('div');
+        box.className = 'vpscs-admin-perms';
+        var html = '<div class="vpscs-admin-perms-title">管理员权限（勾选＝可修改保存，未勾选＝仅查看）</div>';
+        GROUPS.forEach(function (g) {
+          html += '<div class="vpscs-perm-group" data-group="' + g.key + '">'
+            + '<button type="button" class="vpscs-perm-head">' + g.label + '<span class="vpscs-perm-arrow">▸</span></button>'
+            + '<div class="vpscs-perm-items">';
+          g.items.forEach(function (item) {
+            html += '<label><input type="checkbox" value="' + item[0] + '">' + item[1] + '</label>';
+          });
+          html += '</div></div>';
+        });
+        html += '<div class="vpscs-perm-hint">未配置过的老管理员默认拥有全部权限；保存一次后以此处勾选为准。1 号管理员始终拥有全部权限。</div>';
+        box.innerHTML = html;
+        box.querySelectorAll('.vpscs-perm-head').forEach(function (head) {
+          head.addEventListener('click', function () { head.parentElement.classList.toggle('open'); });
+        });
+        box.addEventListener('change', function () { permDraft = readPanel(box); });
+        if (field && field.parentElement) {
+          field.parentElement.insertBefore(box, field.nextSibling);
+        } else {
+          dialog.appendChild(box);
+        }
+        dialog.__vpscsPermPanel = box;
+        applyPreset(box);
+        return box;
+      }
+
+      function sync() {
+        // 清掉旧版本误挂到 body 上的面板，避免挡住弹窗内容。
+        Array.prototype.forEach.call(document.querySelectorAll('body > .vpscs-admin-perms'), function (stale) {
+          stale.parentNode.removeChild(stale);
+        });
+        document.querySelectorAll('[role="dialog"]').forEach(function (dialog) {
+          var box = buildPanel(dialog);
+          if (box) box.style.display = isAdminOn(dialog) ? '' : 'none';
+        });
+      }
+
+      var permDraft;
+      function readPanel(box) {
+        var dialog = box.closest('[role="dialog"]');
+        if (!dialog || !isAdminOn(dialog)) return null;
+        var out = {};
+        GROUPS.forEach(function (g) {
+          var group = box.querySelector('.vpscs-perm-group[data-group="' + g.key + '"]');
+          var values = [];
+          group.querySelectorAll('input:checked').forEach(function (input) { values.push(input.value); });
+          if (values.length) out[g.key] = values;
+        });
+        return out;
+      }
+      function collectPermissions() {
+        var box = document.querySelector('[role="dialog"] .vpscs-admin-perms');
+        if (box) permDraft = readPanel(box);
+        // 点「提交」时弹窗可能先被关掉、面板已从 DOM 移除，用最近一次草稿兜底。
+        return permDraft;
+      }
+
+      new MutationObserver(sync).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-checked'] });
+      window.setInterval(sync, 700);
+
+      // 保存时把勾选结果塞进用户更新请求；读取详情时回填勾选框。
+      // 后台 bundle 是 deferred module，可能在内联脚本之后再动 fetch/XHR，
+      // 所以这里在 load 后补装一次，并用函数源码判断避免重复包装。
+      function installWrappers() {
+        if (String(window.fetch).indexOf('admin_permissions') < 0) {
+          var nativeFetch = window.fetch.bind(window);
+          window.fetch = function (input, init) {
+            var url = typeof input === 'string' ? input : (input && input.url) || '';
+            if (/user\/update/i.test(url) && init && typeof init.body === 'string') {
+              try {
+                var body = JSON.parse(init.body);
+                var perms = collectPermissions();
+                if (perms !== undefined) {
+                  body.admin_permissions = perms;
+                  init = Object.assign({}, init, { body: JSON.stringify(body) });
+                }
+              } catch (_) {}
+            }
+            return nativeFetch(input, init).then(function (response) {
+              if (/user\/getUserInfoById/i.test(url)) response.clone().json().then(function (payload) {
+                window.vpscsAdminPermsDetail = payload && payload.data || null;
+              }).catch(function () {});
+              return response;
+            });
+          };
+        }
+        if (String(XMLHttpRequest.prototype.send).indexOf('admin_permissions') < 0) {
+          var nativeOpen = XMLHttpRequest.prototype.open;
+          XMLHttpRequest.prototype.open = function (method, url) {
+            this.__vpscsPermUrl = String(url);
+            this.addEventListener('load', function () {
+              if (!/user\/getUserInfoById/i.test(this.__vpscsPermUrl || '')) return;
+              try {
+                var payload = this.responseType === 'json' && this.response ? this.response : JSON.parse(this.responseText);
+                window.vpscsAdminPermsDetail = payload && payload.data || null;
+              } catch (_) {}
+            });
+            return nativeOpen.apply(this, arguments);
+          };
+          var nativeSend = XMLHttpRequest.prototype.send;
+          XMLHttpRequest.prototype.send = function (body) {
+            // 后台 bundle 可能缓存了早期的 open 包装，所以两种来源都认。
+            var url = this.__vpscsPermUrl || this.__vpscsUrl || '';
+            if (/user\/getUserInfoById/i.test(url)) {
+              this.addEventListener('load', function () {
+                try {
+                  var payload = this.responseType === 'json' && this.response ? this.response : JSON.parse(this.responseText);
+                  window.vpscsAdminPermsDetail = payload && payload.data || null;
+                } catch (_) {}
+              });
+            }
+            if (/user\/update/i.test(url) && typeof body === 'string') {
+              try {
+                var payload = JSON.parse(body);
+                var perms = collectPermissions();
+                if (perms !== undefined) {
+                  payload.admin_permissions = perms;
+                  body = JSON.stringify(payload);
+                }
+              } catch (_) {}
+            }
+            return nativeSend.call(this, body);
+          };
+        }
+      }
+      installWrappers();
+      window.addEventListener('load', installWrappers);
+      window.setTimeout(installWrappers, 2500);
     })();
 
     (function () {

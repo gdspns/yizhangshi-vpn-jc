@@ -529,6 +529,25 @@ class UserController extends Controller
         } else {
             unset($params['password']);
         }
+        // 后台权限：只保留五大分组里已知的菜单项，避免前端塞进任意字段。
+        // 空数组表示「已配置但一项都没勾」→ 只能查看；null 才是老管理员的「全部可改」。
+        if (array_key_exists('admin_permissions', $params)) {
+            $raw = is_array($params['admin_permissions']) ? $params['admin_permissions'] : [];
+            $clean = [];
+            foreach (User::ADMIN_PERMISSION_MODULES as $module) {
+                if (!isset($raw[$module]) || !is_array($raw[$module])) {
+                    continue;
+                }
+                $allowed = User::ADMIN_PERMISSION_ITEMS[$module];
+                $items = array_values(array_unique(array_filter($raw[$module], function ($item) use ($allowed) {
+                    return is_string($item) && in_array($item, $allowed, true);
+                })));
+                if ($items) {
+                    $clean[$module] = $items;
+                }
+            }
+            $params['admin_permissions'] = $clean ?: [];
+        }
         // 处理订阅计划
         if (isset($params['plan_id'])) {
             $plan = Plan::find($params['plan_id']);
