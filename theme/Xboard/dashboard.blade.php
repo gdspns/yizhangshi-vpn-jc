@@ -247,6 +247,9 @@
   /* 侧栏站点名：可点击回着陆页 */
   html.dark #app .n-layout-sider .title-text { cursor: pointer; transition: color .15s ease; }
   html.dark #app .n-layout-sider .title-text:hover { color: #70d79d !important; }
+  /* 语言菜单：只留简体中文/English，CSS 在首次绘制前隐藏其余项，避免展开瞬间闪现 */
+  .n-base-select-menu[data-vpscs-lang-menu] .n-base-select-menu-option-wrapper > .n-base-select-option:nth-child(n+2):not(:nth-child(3)) { display: none !important; }
+  .n-base-select-menu[data-vpscs-lang-menu] { --n-height: calc(var(--n-option-height) * 2) !important; }
 </style>
 <script>
   (function () {
@@ -266,22 +269,34 @@
     window.vpscsIsEn = function () { return /^en/i.test(window.vpscsLocale()); };
     window.vpscsT = function (zh, en) { return window.vpscsIsEn() ? en : zh; };
 
-    // 右上角语言下拉是 SPA 内置的 8 语言列表（不走 settings.i18n），
-    // 这里在它弹出后把中英文之外的选项隐藏掉，只保留「简体中文 / English」。
-    var HIDDEN_LANGS = ['繁體中文', '日本語', 'Iran', 'Tiếng Việt', '한국어', 'Русский'];
-    setInterval(function () {
-      var menus = document.querySelectorAll('.n-base-select-menu');
-      Array.prototype.forEach.call(menus, function (menu) {
-        var changed = false;
-        Array.prototype.forEach.call(menu.querySelectorAll('*'), function (el) {
-          if (el.children.length) return;
-          if (HIDDEN_LANGS.indexOf((el.textContent || '').trim()) === -1) return;
-          var option = el.closest('.n-base-select-option') || el.parentElement;
-          if (option && option.style.display !== 'none') { option.style.display = 'none'; changed = true; }
+    // 右上角语言下拉是 SPA 内置的 8 语言列表（不走 settings.i18n）。
+    // 旧做法是每 500ms 轮询一次，展开瞬间会先闪出全部 8 种语言；
+    // 现在用 MutationObserver 在菜单插入文档后的微任务里立刻打标记，
+    // 由 CSS 在浏览器首次绘制前就隐藏其它语言（见上方 style）。
+    function markLangMenu(menu) {
+      if (!menu || menu.nodeType !== 1 || !menu.classList || !menu.classList.contains('n-base-select-menu')) return;
+      if (menu.getAttribute('data-vpscs-lang-menu')) return;
+      var opts = menu.querySelectorAll('.n-base-select-menu-option-wrapper > .n-base-select-option');
+      if (opts.length !== 8) return; // 只认语言菜单的 8 项结构，避免误伤订阅等其它下拉
+      if ((opts[0].textContent || '').trim() !== '简体中文' || (opts[2].textContent || '').trim() !== 'English') return;
+      menu.setAttribute('data-vpscs-lang-menu', '1');
+      menu.style.setProperty('--n-height', 'calc(var(--n-option-height) * 2)', 'important');
+    }
+    function scanLangMenus(root) {
+      if (!root || root.nodeType !== 1) return;
+      markLangMenu(root);
+      var menus = root.querySelectorAll ? root.querySelectorAll('.n-base-select-menu') : [];
+      Array.prototype.forEach.call(menus, markLangMenu);
+    }
+    var langObserver = new MutationObserver(function (mutations) {
+      Array.prototype.forEach.call(mutations, function (m) {
+        Array.prototype.forEach.call(m.addedNodes || [], function (node) {
+          if (node.nodeType === 1) scanLangMenus(node);
         });
-        if (changed) menu.style.setProperty('--n-height', 'calc(var(--n-option-height) * 2)', 'important');
       });
-    }, 500);
+    });
+    langObserver.observe(document.documentElement, { childList: true, subtree: true });
+    setInterval(function () { scanLangMenus(document); }, 500); // 兜底：SPA 重绘后补标记
 
     document.addEventListener('click', function (event) {
       var node = event.target && event.target.closest ? event.target.closest('.n-layout-sider .title-text') : null;
