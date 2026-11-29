@@ -43,6 +43,9 @@
   .vl-brand { display: flex; align-items: center; gap: 10px; color: #f4f7f4; font-size: 20px; font-weight: 800; text-decoration: none; }
   .vl-mark { width: 28px; height: 28px; border: 7px solid #d9f8e5; border-right-color: #48b77a; border-radius: 50%; transform: rotate(-20deg); }
   .vl-actions, .vl-cta { display: flex; gap: 12px; align-items: center; }
+  .vl-head-right { display: flex; gap: 12px; align-items: center; }
+  .vl-lang { min-height: 38px; padding: 0 14px; border: 1px solid #31433a; border-radius: 9px; color: #d9e7df; background: #17231d; font-size: 14px; font-weight: 700; cursor: pointer; transition: border-color .15s ease, color .15s ease; }
+  .vl-lang:hover { border-color: #4fbd80; color: #9ce4bb; }
   .vl-link { color: #d9e7df; text-decoration: none; font-weight: 600; }
   .vl-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0 22px; border-radius: 10px; color: #06100a; background: #4fbd80; text-decoration: none; font-weight: 800; transition: transform .2s, background .2s; }
   .vl-btn:hover { transform: translateY(-1px); background: #69d297; }
@@ -248,6 +251,38 @@
 <script>
   (function () {
     var siteName = @json($title);
+    // 语言状态由 SPA 存在 VUE_NAIVE_LOCALE（JSON：{"value":"en-US"}）里。
+    // 注入的自定义界面统一用这两个助手跟随中英文切换。
+    window.vpscsLocale = function () {
+      try {
+        var raw = localStorage.getItem('VUE_NAIVE_LOCALE');
+        if (raw) {
+          var parsed = JSON.parse(raw);
+          if (parsed && parsed.value) return String(parsed.value);
+        }
+      } catch (_) {}
+      return document.documentElement.lang || 'zh-CN';
+    };
+    window.vpscsIsEn = function () { return /^en/i.test(window.vpscsLocale()); };
+    window.vpscsT = function (zh, en) { return window.vpscsIsEn() ? en : zh; };
+
+    // 右上角语言下拉是 SPA 内置的 8 语言列表（不走 settings.i18n），
+    // 这里在它弹出后把中英文之外的选项隐藏掉，只保留「简体中文 / English」。
+    var HIDDEN_LANGS = ['繁體中文', '日本語', 'Iran', 'Tiếng Việt', '한국어', 'Русский'];
+    setInterval(function () {
+      var menus = document.querySelectorAll('.n-base-select-menu');
+      Array.prototype.forEach.call(menus, function (menu) {
+        var changed = false;
+        Array.prototype.forEach.call(menu.querySelectorAll('*'), function (el) {
+          if (el.children.length) return;
+          if (HIDDEN_LANGS.indexOf((el.textContent || '').trim()) === -1) return;
+          var option = el.closest('.n-base-select-option') || el.parentElement;
+          if (option && option.style.display !== 'none') { option.style.display = 'none'; changed = true; }
+        });
+        if (changed) menu.style.setProperty('--n-height', 'calc(var(--n-option-height) * 2)', 'important');
+      });
+    }, 500);
+
     document.addEventListener('click', function (event) {
       var node = event.target && event.target.closest ? event.target.closest('.n-layout-sider .title-text') : null;
       if (!node || (node.textContent || '').trim() !== siteName) return;
@@ -263,7 +298,10 @@
   <div id="vpscs-landing">
     <header class="vl-top"><div class="vl-wrap vl-top-in">
       <a class="vl-brand" href="/"><span class="vl-mark"></span><span>{{ $title }}</span></a>
-      <nav class="vl-actions" data-landing-auth><a class="vl-link vl-enter-app" href="#/login">登录</a><a class="vl-btn vl-enter-app" href="#/register">注册</a></nav>
+      <div class="vl-head-right">
+        <button type="button" class="vl-lang" id="vl-lang" aria-label="切换语言 / Switch language">EN</button>
+        <nav class="vl-actions" data-landing-auth><a class="vl-link vl-enter-app" href="#/login">登录</a><a class="vl-btn vl-enter-app" href="#/register">注册</a></nav>
+      </div>
     </div></header>
     <main>
       <section class="vl-hero"><div class="vl-wrap vl-hero-in">
@@ -301,12 +339,7 @@
       description: '{{$description}}',
       i18n: [
         'zh-CN',
-        'en-US',
-        'ja-JP',
-        'vi-VN',
-        'ko-KR',
-        'zh-TW',
-        'fa-IR'
+        'en-US'
       ],
       logo: '{{$logo}}'
     }
@@ -384,9 +417,92 @@
       addEventListener('hashchange', syncView);
       document.querySelectorAll('.vl-enter-app').forEach(function (link) { link.addEventListener('click', function () { landingRequested = false; document.body.classList.remove('vpscs-landing-mode'); loadUserApp(); }); });
 
+      var T = window.vpscsT;
+      // 着陆页静态文案的中英对照（key 是中文原文，首次翻译时记在 data-zh 上）
+      var LANDING_EN = {
+        '稳定、安全、简单易用': 'Stable, secure and easy to use',
+        '让复杂的线路配置留在后台，为您提供清晰的套餐选择与便捷的全平台连接体验。': 'Keep the complicated line configuration in the background, with clear plan choices and a smooth cross-platform connection experience.',
+        '立即注册': 'Sign up now',
+        '登录': 'Sign in',
+        '注册': 'Sign up',
+        '进入后台': 'Open dashboard',
+        '支持 iPhone、安卓、Mac 与 Windows': 'Works on iPhone, Android, Mac and Windows',
+        '我的套餐': 'My plan',
+        '高速稳定 · 多平台通用': 'Fast & stable · works everywhere',
+        '本期流量使用情况': 'Traffic usage this cycle',
+        '复制订阅链接': 'Copy subscription link',
+        '为速度与稳定而做': 'Built for speed and stability',
+        '简单选择套餐，登录后即可获取订阅并开始使用。': 'Pick a plan, sign in to get your subscription and start using it.',
+        '高速稳定': 'Fast & stable',
+        '多线路智能调度，满足日常浏览、视频与工作需求。': 'Smart multi-line routing for browsing, streaming and work.',
+        '一键添加': 'One-tap setup',
+        '复制订阅链接，在客户端添加一次，后续打开即可连接。': 'Add the subscription link to your client once, then just open it to connect.',
+        '全平台通用': 'All platforms',
+        '支持手机和电脑，一个账号管理套餐、流量与设备。': 'Phone and desktop, one account for plans, traffic and devices.',
+        '加密传输': 'Encrypted transport',
+        '连接过程加密，在公共网络环境下使用更加安心。': 'Encrypted connections keep you safer on public networks.',
+        '三步开始使用': 'Get started in 3 steps',
+        '从注册到连接，只需要简单三步。': 'From sign-up to connection in three simple steps.',
+        '注册账号': 'Create an account',
+        '创建账号并进入用户中心。': 'Create an account and open the user center.',
+        '选择套餐': 'Choose a plan',
+        '按时间或一次性流量，选择适合自己的套餐。': 'Pick a plan by duration or one-time traffic.',
+        '添加到 App': 'Add to your app',
+        '复制订阅链接并添加到客户端即可使用。': 'Copy the subscription link into your client and connect.',
+        '覆盖多个地区': 'Multiple regions',
+        '节点按地区分布，后台可以随时增加、修改或删除展示地区。': 'Nodes are grouped by region and can be updated from the admin panel at any time.',
+        '套餐与价格': 'Plans & pricing',
+        '以下内容实时读取后台已上架商品，修改套餐后首页自动同步。': 'Plans are loaded live from the admin panel and sync automatically after edits.',
+        '全部': 'All',
+        '周期性': 'Periodic',
+        '一次性': 'One-time',
+        '正在加载套餐…': 'Loading plans…',
+        '现在开始': 'Start now',
+        '注册账号、选择套餐，几分钟即可完成配置。': 'Create an account, choose a plan and you are ready in minutes.',
+        '已有账号，去登录': 'Already have an account? Sign in',
+        '该分类暂无在售套餐': 'No plans available in this category',
+        '套餐加载失败，请稍后刷新': 'Failed to load plans, please refresh later'
+      };
+      function translateLanding() {
+        var en = window.vpscsIsEn();
+        var toggle = document.getElementById('vl-lang');
+        if (toggle) toggle.textContent = en ? '中文' : 'EN';
+        // 按文本节点翻译：像 <p><span class="vl-dot"></span>文案</p> 这种带装饰子元素的段落也能正确替换。
+        var root = document.getElementById('vpscs-landing');
+        if (!root) return;
+        // 英文 → 中文：动态生成的按钮（如「Open dashboard」）没有记录过原文，用反查表还原。
+        var EN_TO_ZH = {};
+        Object.keys(LANDING_EN).forEach(function (key) { EN_TO_ZH[LANDING_EN[key]] = key; });
+        var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+        var node;
+        while ((node = walker.nextNode())) {
+          var zh = node.__vpscsZh;
+          if (zh === undefined) {
+            var key = (node.nodeValue || '').trim();
+            if (LANDING_EN[key]) zh = node.__vpscsZh = key;
+            else if (!en && EN_TO_ZH[key]) zh = node.__vpscsZh = EN_TO_ZH[key];
+            else continue;
+          }
+          node.nodeValue = en ? LANDING_EN[zh] : zh;
+        }
+        document.documentElement.lang = en ? 'en' : 'zh-CN';
+      }
+      (function initLandingLang() {
+        var toggle = document.getElementById('vl-lang');
+        if (!toggle) return;
+        toggle.addEventListener('click', function () {
+          var next = window.vpscsIsEn() ? 'zh-CN' : 'en-US';
+          try { localStorage.setItem('VUE_NAIVE_LOCALE', JSON.stringify({ value: next, time: Date.now() })); } catch (_) {}
+          translateLanding();
+          renderRegions();
+          renderPlans();
+        });
+        translateLanding();
+      })();
+
       var periods = [
-        ['month_price', '月'], ['quarter_price', '季'], ['half_year_price', '半年'],
-        ['year_price', '年'], ['two_year_price', '两年'], ['three_year_price', '三年']
+        ['month_price', '月', 'mo'], ['quarter_price', '季', 'qtr'], ['half_year_price', '半年', '6mo'],
+        ['year_price', '年', 'yr'], ['two_year_price', '两年', '2yr'], ['three_year_price', '三年', '3yr']
       ];
       var landingPlans = [];
       var planFilter = 'all';
@@ -395,10 +511,13 @@
         var parts = line.split('|').map(function (part) { return part.trim(); });
         return { code: parts[0] || '', name: parts[1] || '', count: parts[2] || '' };
       }).filter(function (region) { return region.code && region.name; });
-      document.getElementById('vl-region-title').textContent = '覆盖 ' + regions.length + ' 个地区';
-      document.getElementById('vl-region-list').innerHTML = regions.map(function (region) {
-        return '<li class="vl-region"><span class="vl-cc">' + escapeHtml(region.code) + '</span><span class="vl-region-name">' + escapeHtml(region.name) + '</span><span class="vl-region-count">' + escapeHtml(region.count ? region.count + ' 个节点' : '已覆盖') + '</span></li>';
-      }).join('');
+      function renderRegions() {
+        document.getElementById('vl-region-title').textContent = T('覆盖 ', 'Covering ') + regions.length + T(' 个地区', ' regions');
+        document.getElementById('vl-region-list').innerHTML = regions.map(function (region) {
+          return '<li class="vl-region"><span class="vl-cc">' + escapeHtml(region.code) + '</span><span class="vl-region-name">' + escapeHtml(region.name) + '</span><span class="vl-region-count">' + escapeHtml(region.count ? region.count + T(' 个节点', ' nodes') : T('已覆盖', 'Covered')) + '</span></li>';
+        }).join('');
+      }
+      renderRegions();
 
       // 商品卡的唯一模板：着陆页与用户中心共用同一份，字段/排版不会再分叉。
       function planBenefits(content) {
@@ -419,23 +538,23 @@
       function planCardHtml(plan, action) {
         var hasPeriodic = periods.some(function (p) { return Number(plan[p[0]] || 0) > 0; });
         var one = !hasPeriodic && Number(plan.onetime_price || 0) > 0;
-        var selected = one ? ['onetime_price', '一次性'] : periods.find(function (p) { return Number(plan[p[0]] || 0) > 0; });
-        if (!selected) selected = ['onetime_price', '一次性'];
+        var selected = one ? ['onetime_price', '一次性', 'one-time'] : periods.find(function (p) { return Number(plan[p[0]] || 0) > 0; });
+        if (!selected) selected = ['onetime_price', '一次性', 'one-time'];
         var price = Number(plan[selected[0]] || 0) / 100;
-        var suffix = one ? '' : ' / ' + selected[1];
+        var suffix = one ? '' : ' / ' + T(selected[1], selected[2]);
         var notes = [];
         if (!one) {
           periods.forEach(function (p) {
             if (p[0] !== selected[0] && Number(plan[p[0]] || 0) > 0) {
-              notes.push(p[1] + '付 ¥' + (Number(plan[p[0]]) / 100).toFixed(2));
+              notes.push(T(p[1] + '付', p[2]) + ' ¥' + (Number(plan[p[0]]) / 100).toFixed(2));
             }
           });
         }
         // 后台「流量包/重置包」价格也要出现在卡片上，价格才和套餐管理一致。
-        if (Number(plan.reset_price || 0) > 0) notes.push('流量包 ¥' + (Number(plan.reset_price) / 100).toFixed(2));
-        var extra = notes.slice(0, 3).join(' · ') || (one ? '一次购买，长期有效' : '');
+        if (Number(plan.reset_price || 0) > 0) notes.push(T('流量包', 'Data pack') + ' ¥' + (Number(plan.reset_price) / 100).toFixed(2));
+        var extra = notes.slice(0, 3).join(' · ') || (one ? T('一次购买，长期有效', 'One-time purchase, no expiry') : '');
         return '<li class="vl-plan" data-plan-id="' + escapeHtml(String(plan.id || '')) + '">'
-          + '<span class="vl-kind">' + (one ? '一次性套餐' : '周期套餐') + '</span>'
+          + '<span class="vl-kind">' + T(one ? '一次性套餐' : '周期套餐', one ? 'One-time plan' : 'Periodic plan') + '</span>'
           + '<h3>' + escapeHtml(plan.name || '') + '</h3>'
           + '<p class="vl-price">¥' + price.toFixed(2) + suffix + '</p>'
           + '<ul class="vl-plan-benefits">' + planBenefits(plan.content) + '</ul>'
@@ -453,9 +572,9 @@
       function renderPlans() {
         var list = document.getElementById('vl-plan-list');
         var plans = filterPlans(landingPlans, planFilter);
-        if (!plans.length) { list.innerHTML = '<li class="vl-empty">该分类暂无在售套餐</li>'; return; }
+        if (!plans.length) { list.innerHTML = '<li class="vl-empty">' + T('该分类暂无在售套餐', 'No plans available in this category') + '</li>'; return; }
         list.innerHTML = plans.map(function (plan) {
-          return planCardHtml(plan, '<a class="vl-btn" href="#/register">订阅</a>');
+          return planCardHtml(plan, '<a class="vl-btn" href="#/register">' + T('订阅', 'Subscribe') + '</a>');
         }).join('');
       }
       // 卡片是异步渲染的，点击必须委托，否则按钮拿到的是没绑事件的死链。
@@ -472,7 +591,7 @@
       fetch('/api/v1/guest/plan/fetch').then(function (r) { return r.json(); }).then(function (payload) {
         landingPlans = payload.data || [];
         renderPlans();
-      }).catch(function () { document.getElementById('vl-plan-list').innerHTML = '<li class="vl-empty">套餐加载失败，请稍后刷新</li>'; });
+      }).catch(function () { document.getElementById('vl-plan-list').innerHTML = '<li class="vl-empty">' + T('套餐加载失败，请稍后刷新', 'Failed to load plans, please refresh later') + '</li>'; });
 
       function escapeHtml(value) { var div = document.createElement('div'); div.textContent = value; return div.innerHTML; }
 
@@ -512,7 +631,7 @@
       function syncLandingAuth() {
         if (!storedAccessToken()) return;
         document.querySelectorAll('[data-landing-auth]').forEach(function (node) {
-          node.innerHTML = '<a class="vl-btn vl-dashboard-link" href="#/dashboard">进入后台</a>';
+          node.innerHTML = '<a class="vl-btn vl-dashboard-link" href="#/dashboard">' + T('进入后台', 'Open dashboard') + '</a>';
           node.querySelector('.vl-dashboard-link').addEventListener('click', enterApp);
         });
       }
@@ -546,12 +665,12 @@
         if (!planShelfMode()) return;
         Array.prototype.slice.call(document.querySelectorAll('#app h2')).forEach(function (heading) {
           if (heading.classList.contains('vl-h2') || heading.closest('.vpscs-shelf')) return;
-          if (heading.textContent.replace(/\s+/g, '').indexOf('选择最适合') === 0) heading.classList.add('vpscs-native-heading');
+          if (/^(选择最适合|Choose the right plan)/.test(heading.textContent.replace(/\s+/g, ''))) heading.classList.add('vpscs-native-heading');
         });
         // 原生筛选是 Naive UI 的 radio 组（全部 / 按周期 / 按流量），按标签定位后整组隐藏。
         Array.prototype.slice.call(document.querySelectorAll('#app label, #app .n-radio__label')).forEach(function (label) {
           var text = label.textContent.replace(/\s+/g, '');
-          if (text !== '按周期' && text !== '按流量') return;
+          if (!/^(按周期|按流量|By Cycle|Pay As You Go)$/.test(text)) return;
           var group = label.closest('.n-radio-group') || label.closest('[role="radiogroup"]');
           if (group) group.classList.add('vpscs-native-filter');
         });
@@ -577,11 +696,11 @@
       }
 
       function shelfHeadHtml() {
-        var options = [['all', '全部'], ['periodic', '周期性'], ['onetime', '一次性']];
+        var options = [['all', T('全部', 'All')], ['periodic', T('周期性', 'Periodic')], ['onetime', T('一次性', 'One-time')]];
         return '<div class="vpscs-shelf-head">'
-          + '<h2 class="vl-h2">选择最适合您的计划</h2>'
-          + '<p class="vl-sub">所有套餐与后台商品实时同步，周期套餐与一次性流量包分开选择。</p>'
-          + '<div class="vl-plan-filter" role="group" aria-label="套餐类型">'
+          + '<h2 class="vl-h2">' + T('选择最适合您的计划', 'Choose the plan that fits you') + '</h2>'
+          + '<p class="vl-sub">' + T('所有套餐与后台商品实时同步，周期套餐与一次性流量包分开选择。', 'Plans sync live with the admin panel; periodic plans and one-time traffic packs are listed separately.') + '</p>'
+          + '<div class="vl-plan-filter" role="group" aria-label="' + T('套餐类型', 'Plan type') + '">'
           + options.map(function (option) {
             return '<button type="button" class="vl-filter-btn' + (shelfFilter === option[0] ? ' is-active' : '') + '" data-shelf-filter="' + option[0] + '">' + option[1] + '</button>';
           }).join('')
@@ -590,11 +709,11 @@
 
       function shelfSectionHtml(kind, plans) {
         if (!plans.length) return '';
-        var label = kind === 'onetime' ? '一次性流量套餐' : '周期套餐';
+        var label = kind === 'onetime' ? T('一次性流量套餐', 'One-time traffic plans') : T('周期套餐', 'Periodic plans');
         return '<section class="vpscs-shelf-group" data-kind="' + kind + '">'
-          + '<h3 class="vpscs-shelf-group-title">' + label + '<span>' + plans.length + ' 个在售</span></h3>'
+          + '<h3 class="vpscs-shelf-group-title">' + label + '<span>' + plans.length + T(' 个在售', ' available') + '</span></h3>'
           + '<ul class="vl-plans">' + plans.map(function (plan) {
-            return planCardHtml(plan, '<button type="button" class="vl-btn" data-buy="' + escapeHtml(String(plan.id || '')) + '">立即订阅</button>');
+            return planCardHtml(plan, '<button type="button" class="vl-btn" data-buy="' + escapeHtml(String(plan.id || '')) + '">' + T('立即订阅', 'Subscribe') + '</button>');
           }).join('') + '</ul></section>';
       }
 
@@ -609,7 +728,7 @@
         var periodic = shelfFilter === 'onetime' ? [] : filterPlans(shelfPlans, 'periodic');
         var onetime = shelfFilter === 'periodic' ? [] : filterPlans(shelfPlans, 'onetime');
         var html = shelfHeadHtml() + shelfSectionHtml('periodic', periodic) + shelfSectionHtml('onetime', onetime);
-        if (!periodic.length && !onetime.length) html += '<p class="vl-empty">该分类暂无在售套餐</p>';
+        if (!periodic.length && !onetime.length) html += '<p class="vl-empty">' + T('该分类暂无在售套餐', 'No plans available in this category') + '</p>';
         shelf.innerHTML = html;
         hideNativePlanGrid();
         tagPlanChrome();
@@ -618,11 +737,11 @@
       function fetchShelfPlans(shelf) {
         if (shelfLoading) return;
         shelfLoading = true;
-        shelf.innerHTML = shelfHeadHtml() + '<p class="vl-empty">正在加载套餐…</p>';
+        shelf.innerHTML = shelfHeadHtml() + '<p class="vl-empty">' + T('正在加载套餐…', 'Loading plans…') + '</p>';
         nativeFetch('/api/v1/user/plan/fetch', { headers: authHeaders(), credentials: 'same-origin', cache: 'no-store' })
-          .then(function (r) { if (!r.ok) throw new Error(r.status === 403 ? '登录已过期，请重新登录' : '套餐加载失败（' + r.status + '）'); return r.json(); })
+          .then(function (r) { if (!r.ok) throw new Error(r.status === 403 ? T('登录已过期，请重新登录', 'Session expired, please sign in again') : T('套餐加载失败（' + r.status + '）', 'Failed to load plans (' + r.status + ')')); return r.json(); })
           .then(function (payload) { shelfPlans = payload.data || []; var painted = document.getElementById('vpscs-plan-shelf'); if (painted) painted.dataset.vpscsPainted = ''; paintPlanShelf(); })
-          .catch(function (error) { shelf.innerHTML = shelfHeadHtml() + '<p class="vl-empty">' + escapeHtml(error.message || '套餐加载失败') + '</p>'; })
+          .catch(function (error) { shelf.innerHTML = shelfHeadHtml() + '<p class="vl-empty">' + escapeHtml(error.message || T('套餐加载失败', 'Failed to load plans')) + '</p>'; })
           .finally(function () { shelfLoading = false; });
       }
 
@@ -711,7 +830,7 @@
         var periodCard = null;
         cards.forEach(function (card) {
           var header = card.querySelector('.n-card-header__main, .n-card-header');
-          if (header && header.textContent.replace(/\s+/g, '') === '付款周期') periodCard = card;
+          if (header && /^(付款周期|Payment Cycle)$/.test(header.textContent.replace(/\s+/g, ''))) periodCard = card;
         });
         if (!periodCard) return;
         if (!periodCard.classList.contains('vpscs-period-top')) {
@@ -740,15 +859,15 @@
       function subscriptionKind(item) {
         var expiredAt = item.expired_at;
         if (!(expiredAt === null || expiredAt === undefined || Number(expiredAt) === 0)) {
-          return { key: 'period', label: '周期套餐' };
+          return { key: 'period', label: T('周期套餐', 'Periodic') };
         }
         var prices = (item.plan && item.plan.prices) || {};
         var periodKeys = ['monthly', 'quarterly', 'half_yearly', 'yearly', 'two_yearly', 'three_yearly',
           'month_price', 'quarter_price', 'half_year_price', 'year_price', 'two_year_price', 'three_year_price'];
         var hasPeriod = periodKeys.some(function (key) { return Number(prices[key] || 0) > 0; });
         var hasOneTime = Number(prices.onetime || prices.onetime_price || 0) > 0;
-        if (hasPeriod && !hasOneTime) return { key: 'period', label: '周期套餐' };
-        return { key: 'onetime', label: '一次性套餐' };
+        if (hasPeriod && !hasOneTime) return { key: 'period', label: T('周期套餐', 'Periodic') };
+        return { key: 'onetime', label: T('一次性套餐', 'One-time') };
       }
 
       function paintSubscriptionList(content, items) {
@@ -757,7 +876,7 @@
         if (!items.length) {
           var blank = document.createElement('div');
           blank.className = 'vpscs-subscription-loading is-empty';
-          blank.innerHTML = '<span>当前没有有效订阅</span><button type="button">购买订阅</button>';
+          blank.innerHTML = '<span>' + T('当前没有有效订阅', 'No active subscription') + '</span><button type="button">' + T('购买订阅', 'Buy a plan') + '</button>';
           blank.querySelector('button').addEventListener('click', function () { clearRenew(); location.hash = '#/plan'; });
           content.replaceChildren(blank);
           return;
@@ -766,19 +885,19 @@
         list.innerHTML = items.map(function (item, index) {
           var used = Number(item.u || 0) + Number(item.d || 0);
           var total = Number(item.transfer_enable || 0);
-          var expires = item.expired_at ? new Date(Number(item.expired_at) * 1000).toLocaleDateString() : '长期有效';
+          var expires = item.expired_at ? new Date(Number(item.expired_at) * 1000).toLocaleDateString(window.vpscsIsEn() ? 'en-US' : 'zh-CN') : T('长期有效', 'No expiry');
           var kind = subscriptionKind(item);
           // 备注号：后端按 id 升序算好的 seq，和后台用户管理里的「订阅N」一致，
           // 名字相同的订阅也能一眼分清是哪一条。
           var no = Number(item.seq);
           if (!isFinite(no) || no <= 0) no = index + 1;
           return '<section class="vpscs-subscription-card">'
-            + '<div class="vpscs-subscription-head"><span class="vpscs-subscription-no">订阅' + no + '</span>'
-            + '<span class="vpscs-subscription-name">' + escapeHtml(item.name || '订阅') + '</span>'
+            + '<div class="vpscs-subscription-head"><span class="vpscs-subscription-no">' + T('订阅', 'Sub ') + no + '</span>'
+            + '<span class="vpscs-subscription-name">' + escapeHtml(item.name || T('订阅', 'Subscription')) + '</span>'
             + '<span class="vpscs-subscription-tag is-' + kind.key + '">' + kind.label + '</span></div>'
-            + '<p class="vpscs-subscription-meta">到期：' + expires + ' · 已用 ' + (used / 1073741824).toFixed(2) + ' GB / ' + (total / 1073741824).toFixed(2) + ' GB</p>'
+            + '<p class="vpscs-subscription-meta">' + T('到期：', 'Expires: ') + expires + T(' · 已用 ', ' · Used ') + (used / 1073741824).toFixed(2) + ' GB / ' + (total / 1073741824).toFixed(2) + ' GB</p>'
             + '<div class="vpscs-subscription-url">' + escapeHtml(item.subscribe_url) + '</div>'
-            + '<div class="vpscs-subscription-actions"><button type="button" data-renew="' + index + '">续费订阅</button><button type="button" data-copy="' + index + '">复制订阅</button></div>'
+            + '<div class="vpscs-subscription-actions"><button type="button" data-renew="' + index + '">' + T('续费订阅', 'Renew') + '</button><button type="button" data-copy="' + index + '">' + T('复制订阅', 'Subscription options') + '</button></div>'
             + '</section>';
         }).join('');
         content.replaceChildren(list);
@@ -795,14 +914,14 @@
             var target = items[Number(copy.getAttribute('data-copy'))] || {};
             var targetNo = Number(target.seq);
             if (!isFinite(targetNo) || targetNo <= 0) targetNo = Number(copy.getAttribute('data-copy')) + 1;
-            openCopyDialog(target.subscribe_url || '', '订阅' + targetNo + ' · ' + (target.name || '我的订阅'));
+            openCopyDialog(target.subscribe_url || '', T('订阅', 'Sub ') + targetNo + ' · ' + (target.name || T('我的订阅', 'My Subscription')));
           }
         });
       }
 
       function renderSubscriptionList() {
         if (!/dashboard/i.test(location.hash) || subscriptionRenderBusy) return;
-        var card = Array.from(document.querySelectorAll('#app .n-card')).find(function (node) { return node.textContent.includes('我的订阅'); });
+        var card = Array.from(document.querySelectorAll('#app .n-card')).find(function (node) { return /我的订阅|My Subscription/.test(node.textContent || ''); });
         var content = card && card.querySelector('.n-card__content');
         if (!content) return;
         // 记住挂载的节点本身：Vue 换页时会重建这个容器，之前用 dataset 标记会导致
@@ -815,17 +934,17 @@
         } else {
           var loading = document.createElement('div');
           loading.className = 'vpscs-subscription-loading';
-          loading.textContent = '正在加载订阅卡片…';
+          loading.textContent = T('正在加载订阅卡片…', 'Loading subscriptions…');
           content.replaceChildren(loading);
         }
         content.classList.add('vpscs-subscription-host');
         subscriptionRenderBusy = true;
         // cache:no-store：管理员改了价格/名称后刷新即可看到。
         nativeFetch('/api/v1/user/getSubscriptions', { headers: authHeaders(), credentials: 'same-origin', cache: 'no-store' }).then(function (r) {
-          if (!r.ok) throw new Error(r.status === 403 ? '登录已过期，请重新登录' : '订阅接口请求失败（' + r.status + '）');
+          if (!r.ok) throw new Error(r.status === 403 ? T('登录已过期，请重新登录', 'Session expired, please sign in again') : T('订阅接口请求失败（' + r.status + '）', 'Failed to load subscriptions (' + r.status + ')'));
           return r.json();
         }).then(function (payload) {
-          if (payload.code !== 0 && payload.code !== 200 && !Array.isArray(payload.data)) throw new Error(payload.message || '订阅加载失败');
+          if (payload.code !== 0 && payload.code !== 200 && !Array.isArray(payload.data)) throw new Error(payload.message || T('订阅加载失败', 'Failed to load subscriptions'));
           var nowSec = Math.floor(Date.now() / 1000);
           // 过期订阅直接不展示：卡片随到期自动消失，不保留历史订阅。
           var items = (Array.isArray(payload.data) ? payload.data : []).filter(function (item) {
@@ -839,7 +958,7 @@
           if (subscriptionItems.length) return;
           var failed = document.createElement('div');
           failed.className = 'vpscs-subscription-loading is-error';
-          failed.innerHTML = '<span>' + escapeHtml(error.message || '订阅加载失败') + '</span><button type="button">重新加载</button>';
+          failed.innerHTML = '<span>' + escapeHtml(error.message || T('订阅加载失败', 'Failed to load subscriptions')) + '</span><button type="button">' + T('重新加载', 'Retry') + '</button>';
           failed.querySelector('button').addEventListener('click', function () {
             subscriptionHost = null;
             subscriptionItems = [];
@@ -887,25 +1006,25 @@
         if (window.qrcode) { done(null); return; }
         var script = document.createElement('script');
         script.src = '/theme/{{$theme}}/assets/qrcode.js?v={{$assetVer}}';
-        script.onload = function () { done(window.qrcode ? null : new Error('二维码组件加载失败')); };
-        script.onerror = function () { done(new Error('二维码组件加载失败')); };
+        script.onload = function () { done(window.qrcode ? null : new Error(T('二维码组件加载失败', 'Failed to load the QR code component'))); };
+        script.onerror = function () { done(new Error(T('二维码组件加载失败', 'Failed to load the QR code component'))); };
         document.head.appendChild(script);
       }
       function renderCopyMenu() {
         var body = copyDialog.querySelector('.vpscs-copy-body');
         body.className = 'vpscs-copy-body';
         body.innerHTML = '<div class="vpscs-copy-list">'
-          + '<button type="button" class="vpscs-copy-item" data-act="qr"><span class="vpscs-copy-ico">' + ICON_QR + '</span><span class="vpscs-copy-label">扫描二维码订阅</span></button>'
-          + '<button type="button" class="vpscs-copy-item" data-act="copy"><span class="vpscs-copy-ico">' + ICON_COPY + '</span><span class="vpscs-copy-label">复制订阅地址</span></button>'
-          + '<button type="button" class="vpscs-copy-item" data-act="clash"><span class="vpscs-copy-ico">' + ICON_CLASH + '</span><span class="vpscs-copy-label">导入到 Clash</span></button>'
-          + '<button type="button" class="vpscs-copy-item" data-act="hiddify"><span class="vpscs-copy-ico">' + ICON_HIDDIFY + '</span><span class="vpscs-copy-label">导入到 Hiddify</span></button>'
+          + '<button type="button" class="vpscs-copy-item" data-act="qr"><span class="vpscs-copy-ico">' + ICON_QR + '</span><span class="vpscs-copy-label">' + T('扫描二维码订阅', 'Scan QR code to subscribe') + '</span></button>'
+          + '<button type="button" class="vpscs-copy-item" data-act="copy"><span class="vpscs-copy-ico">' + ICON_COPY + '</span><span class="vpscs-copy-label">' + T('复制订阅地址', 'Copy subscription URL') + '</span></button>'
+          + '<button type="button" class="vpscs-copy-item" data-act="clash"><span class="vpscs-copy-ico">' + ICON_CLASH + '</span><span class="vpscs-copy-label">' + T('导入到 Clash', 'Import to Clash') + '</span></button>'
+          + '<button type="button" class="vpscs-copy-item" data-act="hiddify"><span class="vpscs-copy-ico">' + ICON_HIDDIFY + '</span><span class="vpscs-copy-label">' + T('导入到 Hiddify', 'Import to Hiddify') + '</span></button>'
           + '</div>';
       }
       function renderCopyQr() {
         var body = copyDialog.querySelector('.vpscs-copy-body');
-        body.innerHTML = '<div class="vpscs-copy-qr"><div class="vpscs-copy-qr-box">正在生成二维码…</div>'
-          + '<p class="vpscs-copy-qr-tip">使用支持扫码的客户端进行订阅</p>'
-          + '<button type="button" class="vpscs-copy-back">返回</button></div>';
+        body.innerHTML = '<div class="vpscs-copy-qr"><div class="vpscs-copy-qr-box">' + T('正在生成二维码…', 'Generating QR code…') + '</div>'
+          + '<p class="vpscs-copy-qr-tip">' + T('使用支持扫码的客户端进行订阅', 'Scan this code with a client that supports subscriptions') + '</p>'
+          + '<button type="button" class="vpscs-copy-back">' + T('返回', 'Back') + '</button></div>';
         var box = body.querySelector('.vpscs-copy-qr-box');
         ensureQrLib(function (error) {
           if (error) { box.textContent = error.message; return; }
@@ -914,7 +1033,7 @@
             qr.addData(copyTarget.url);
             qr.make();
             box.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
-          } catch (_) { box.textContent = '二维码生成失败，请改用「复制订阅地址」'; }
+          } catch (_) { box.textContent = T('二维码生成失败，请改用「复制订阅地址」', 'Failed to generate the QR code, please use "Copy subscription URL" instead'); }
         });
       }
       function openCopyDialog(url, title) {
@@ -924,10 +1043,10 @@
           copyDialog = document.createElement('div');
           copyDialog.className = 'vpscs-copy-modal';
           copyDialog.innerHTML = '<div class="vpscs-copy-backdrop" data-close></div>'
-            + '<div class="vpscs-copy-panel" role="dialog" aria-modal="true" aria-label="订阅操作">'
-            + '<div class="vpscs-copy-head"><span class="vpscs-copy-title"></span><button type="button" class="vpscs-copy-close" data-close aria-label="关闭">×</button></div>'
+            + '<div class="vpscs-copy-panel" role="dialog" aria-modal="true" aria-label="' + T('订阅操作', 'Subscription options') + '">'
+            + '<div class="vpscs-copy-head"><span class="vpscs-copy-title"></span><button type="button" class="vpscs-copy-close" data-close aria-label="' + T('关闭', 'Close') + '">×</button></div>'
             + '<div class="vpscs-copy-body"></div>'
-            + '<button type="button" class="vpscs-copy-tutorial">不会使用，查看使用教程</button>'
+            + '<button type="button" class="vpscs-copy-tutorial">' + T('不会使用，查看使用教程', 'Need help? View the setup guide') + '</button>'
             + '</div>';
           document.body.appendChild(copyDialog);
           copyDialog.addEventListener('click', function (event) {
@@ -945,7 +1064,7 @@
           });
           addEventListener('keydown', function (event) { if (event.key === 'Escape') closeCopyDialog(); });
         }
-        copyDialog.querySelector('.vpscs-copy-title').textContent = copyTarget.name ? copyTarget.name + ' · 订阅操作' : '订阅操作';
+        copyDialog.querySelector('.vpscs-copy-title').textContent = copyTarget.name ? copyTarget.name + ' · ' + T('订阅操作', 'Subscription options') : T('订阅操作', 'Subscription options');
         renderCopyMenu();
         copyDialog.classList.add('is-open');
         document.body.classList.add('vpscs-modal-open');
@@ -957,11 +1076,11 @@
         if (act === 'copy') {
           copyText(copyTarget.url).then(function (ok) {
             if (ok) {
-              label.textContent = '已复制订阅地址 ✓';
+              label.textContent = T('已复制订阅地址 ✓', 'Copied ✓');
               item.classList.add('is-ok');
-              setTimeout(function () { label.textContent = '复制订阅地址'; item.classList.remove('is-ok'); }, 2000);
+              setTimeout(function () { label.textContent = T('复制订阅地址', 'Copy subscription URL'); item.classList.remove('is-ok'); }, 2000);
             } else {
-              label.textContent = '复制失败，请长按弹窗内地址';
+              label.textContent = T('复制失败，请长按弹窗内地址', 'Copy failed, long-press the URL below');
               var body = copyDialog.querySelector('.vpscs-copy-body');
               if (!body.querySelector('.vpscs-copy-fallback')) {
                 var fallback = document.createElement('textarea');
@@ -978,7 +1097,7 @@
           });
           return;
         }
-        var appName = (window.settings && window.settings.title) || '订阅';
+        var appName = (window.settings && window.settings.title) || T('订阅', 'Subscription');
         if (act === 'clash') {
           location.href = 'clash://install-config?url=' + encodeURIComponent(copyTarget.url) + '&name=' + encodeURIComponent(appName);
           return;
@@ -996,20 +1115,20 @@
         if (!card) {
           var headers = document.querySelectorAll('#app .n-card__header, #app .n-card-header, #app .n-card__header-main, #app .n-card-header__main');
           for (var i = 0; i < headers.length; i += 1) {
-            if (headers[i].textContent.replace(/\s+/g, '') === '捷径') { card = headers[i].closest('.n-card'); break; }
+            if (/^(捷径|Shortcut)$/.test(headers[i].textContent.replace(/\s+/g, ''))) { card = headers[i].closest('.n-card'); break; }
           }
           if (!card) return;
           card.classList.add('vpscs-shortcuts');
         }
         var content = card.querySelector('.n-card__content') || card;
-        var labels = ['一键订阅', '续费订阅', '购买订阅', '购买新订阅'];
+        var labels = ['一键订阅', '续费订阅', '购买订阅', '购买新订阅', 'Quick Subscription', 'Renewal Subscription', 'Purchase Subscription'];
         var pending = 0;
         labels.forEach(function (label) {
           var nodes = Array.prototype.slice.call(content.querySelectorAll('div,li,section'));
           var hits = nodes.filter(function (node) {
             var text = node.textContent.replace(/\s+/g, '');
             // 标题必须开头就出现，且整行只有标题 + 一句说明，避免误伤整个入口列表。
-            return text.indexOf(label) === 0 && text.length < 44 && (node.querySelector('div') || node.tagName !== 'DIV');
+            return text.indexOf(label) === 0 && text.length < 90 && (node.querySelector('div') || node.tagName !== 'DIV');
           });
           var row = hits.filter(function (node) { return hits.indexOf(node.parentElement) === -1; })[0];
           if (!row) return;
@@ -1043,6 +1162,25 @@
       setInterval(pruneShortcutRows, 900);
       setInterval(syncPlanShelf, 900);
       setInterval(enhancePlanPeriod, 900);
+      // 语言切换后强制重绘注入的自定义界面（订阅卡片、商品架、弹窗），
+      // 否则它们会停留在切换前的中文/英文。
+      var lastLocale = window.vpscsLocale();
+      setInterval(function () {
+        var current = window.vpscsLocale();
+        if (current === lastLocale) return;
+        lastLocale = current;
+        // 有缓存就立刻用新语言重画订阅卡片，避免等接口返回时闪一下 Loading。
+        if (subscriptionItems.length) {
+          var host = document.querySelector('.vpscs-subscription-host');
+          if (host) paintSubscriptionList(host, subscriptionItems);
+          else subscriptionHost = null;
+        } else {
+          subscriptionHost = null;
+        }
+        var shelf = document.getElementById('vpscs-plan-shelf');
+        if (shelf) shelf.dataset.vpscsPainted = ''; // 逼商品架重画
+        if (copyDialog && copyDialog.classList.contains('is-open')) renderCopyMenu();
+      }, 700);
       // 页面停留期间跨过到期时间也要立刻下架，不用等用户刷新。
       setInterval(function () {
         if (!subscriptionItems.length || !/dashboard/i.test(location.hash)) return;
@@ -1107,6 +1245,7 @@
   <script>
   (function () {
     'use strict';
+    var T = window.vpscsT;
     var FIXED_AMOUNTS = [100, 200, 500, 1000];
 
     // 后台实际把登录票据放在 VUE_NAIVE_ACCESS_TOKEN（JSON {value:"xx|yy"}）；
@@ -1143,7 +1282,7 @@
       }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) {
           if (!r.ok || (j && j.status === 'fail')) {
-            throw new Error((j && j.message) || ('请求失败（HTTP ' + r.status + '）'));
+            throw new Error((j && j.message) || T('请求失败（HTTP ' + r.status + '）', 'Request failed (HTTP ' + r.status + ')'));
           }
           return j ? (j.data !== undefined ? j.data : j) : null;
         });
@@ -1189,7 +1328,7 @@
       state.busy = busy;
       Array.prototype.forEach.call(modal.querySelectorAll('button[data-rc-go]'), function (b) {
         b.disabled = busy;
-        b.textContent = busy ? '请稍候…' : b.getAttribute('data-rc-text');
+        b.textContent = busy ? T('请稍候…', 'Please wait…') : b.getAttribute('data-rc-text');
       });
     }
 
@@ -1205,8 +1344,8 @@
       modal.className = 'vpscs-rc-mask';
       modal.innerHTML =
         '<div class="vpscs-rc-modal" role="dialog" aria-modal="true">' +
-        '<button type="button" class="vpscs-rc-close" data-rc-close aria-label="关闭">×</button>' +
-        '<div class="vpscs-rc-head">钱包充值</div>' +
+        '<button type="button" class="vpscs-rc-close" data-rc-close aria-label="' + T('关闭', 'Close') + '">×</button>' +
+        '<div class="vpscs-rc-head">' + T('钱包充值', 'Wallet top-up') + '</div>' +
         '<div class="vpscs-rc-body" data-rc-body></div>' +
         '</div>';
       document.body.appendChild(modal);
@@ -1221,14 +1360,14 @@
       state.paid = false;
       var body = buildModal();
       body.innerHTML =
-        '<div class="vpscs-rc-balance">充值到账户余额，支付完成后立即到账</div>' +
-        '<input class="vpscs-rc-amount" data-rc-amount type="number" min="0.1" max="100000" step="0.01" placeholder="输入充值金额（元）" />' +
+        '<div class="vpscs-rc-balance">' + T('充值到账户余额，支付完成后立即到账', 'Top up your balance — it is credited as soon as payment completes') + '</div>' +
+        '<input class="vpscs-rc-amount" data-rc-amount type="number" min="0.1" max="100000" step="0.01" placeholder="' + T('输入充值金额（元）', 'Enter amount (CNY)') + '" />' +
         '<div class="vpscs-rc-fixed">' +
         FIXED_AMOUNTS.map(function (value) {
           return '<button type="button" data-rc-fixed="' + value + '">¥' + value + '</button>';
         }).join('') +
         '</div>' +
-        '<button type="button" class="vpscs-rc-go" data-rc-go data-rc-text="下一步 · 选择支付方式">下一步 · 选择支付方式</button>' +
+        '<button type="button" class="vpscs-rc-go" data-rc-go data-rc-text="' + T('下一步 · 选择支付方式', 'Next · choose payment method') + '">' + T('下一步 · 选择支付方式', 'Next · choose payment method') + '</button>' +
         '<div class="vpscs-rc-err" data-rc-err></div>';
 
       var input = body.querySelector('[data-rc-amount]');
@@ -1244,7 +1383,7 @@
       body.querySelector('[data-rc-go]').addEventListener('click', function () {
         var value = Number(input.value);
         if (!(value >= 0.1) || value > 100000) {
-          showError('请输入 0.1 ~ 100000 之间的金额');
+          showError(T('请输入 0.1 ~ 100000 之间的金额', 'Enter an amount between 0.1 and 100000'));
           return;
         }
         showError('');
@@ -1262,10 +1401,10 @@
 
     function stepMethods() {
       var body = buildModal();
-      body.innerHTML = '<div class="vpscs-rc-balance">正在读取支付方式…</div>';
+      body.innerHTML = '<div class="vpscs-rc-balance">' + T('正在读取支付方式…', 'Loading payment methods…') + '</div>';
       Promise.all([
         api('recharge/create', { amount: state.amount }).catch(function (error) {
-          throw new Error('创建充值订单失败：' + error.message);
+          throw new Error(T('创建充值订单失败：', 'Failed to create top-up order: ') + error.message);
         }),
         api('order/getPaymentMethod').catch(function () { return []; })
       ]).then(function (results) {
@@ -1274,7 +1413,7 @@
         state.tradeNo = order.trade_no;
         if (!methods.length) {
           body.innerHTML =
-            '<div class="vpscs-rc-balance">暂时没有可用的在线支付方式，请联系管理员。</div>' +
+            '<div class="vpscs-rc-balance">' + T('暂时没有可用的在线支付方式，请联系管理员。', 'No online payment method is available right now. Please contact the administrator.') + '</div>' +
             '<button type="button" class="vpscs-rc-back" data-rc-back>返回</button>';
           bindBack(body);
           return;
@@ -1282,7 +1421,7 @@
         renderMethods(body, methods);
       }).catch(function (error) {
         body.innerHTML = '<div class="vpscs-rc-err" style="display:block">' + esc(error.message) + '</div>' +
-          '<button type="button" class="vpscs-rc-back" data-rc-back>返回修改金额</button>';
+          '<button type="button" class="vpscs-rc-back" data-rc-back>' + T('返回修改金额', 'Back to amount') + '</button>';
         bindBack(body);
       });
     }
@@ -1297,15 +1436,15 @@
 
     function renderMethods(body, methods) {
       body.innerHTML =
-        '<div class="vpscs-rc-balance">充值金额：<strong style="color:#fff;font-size:17px">' + fmtAmount(state.amount * 100) + '</strong></div>' +
+        '<div class="vpscs-rc-balance">' + T('充值金额：', 'Top-up amount: ') + '<strong style="color:#fff;font-size:17px">' + fmtAmount(state.amount * 100) + '</strong></div>' +
         methods.map(function (item) {
           var icon = item.icon ? '<img src="' + esc(item.icon) + '" alt="" />' : '';
           var fee = Number(item.handling_fee_fixed || 0) || Number(item.handling_fee_percent || 0)
-            ? '<div class="vpscs-rc-m-fee">可能含支付通道手续费</div>' : '';
+            ? '<div class="vpscs-rc-m-fee">' + T('可能含支付通道手续费', 'May include a payment channel fee') + '</div>' : '';
           return '<button type="button" class="vpscs-rc-method" data-rc-method="' + esc(item.id) + '">' + icon +
-            '<span class="vpscs-rc-m-name">' + esc(item.name || '在线支付') + '</span>' + fee + '</button>';
+            '<span class="vpscs-rc-m-name">' + esc(item.name || T('在线支付', 'Online payment')) + '</span>' + fee + '</button>';
         }).join('') +
-        '<button type="button" class="vpscs-rc-go" data-rc-go data-rc-text="立即支付" disabled>请先选择支付方式</button>' +
+        '<button type="button" class="vpscs-rc-go" data-rc-go data-rc-text="' + T('立即支付', 'Pay now') + '" disabled>' + T('请先选择支付方式', 'Choose a payment method first') + '</button>' +
         '<button type="button" class="vpscs-rc-back" data-rc-back>返回</button>' +
         '<div class="vpscs-rc-err" data-rc-err></div>';
 
@@ -1318,7 +1457,7 @@
           button.classList.add('is-active');
           state.method = button.getAttribute('data-rc-method');
           go.disabled = false;
-          go.textContent = '立即支付';
+          go.textContent = T('立即支付', 'Pay now');
         });
       });
       go.addEventListener('click', function () {
@@ -1345,14 +1484,14 @@
       body.innerHTML =
         '<div class="vpscs-rc-pay-amount">¥' + esc(data.pay_amount) + '</div>' +
         '<div class="vpscs-rc-qr" data-rc-qr>' + (data.qrcode || '') + '</div>' +
-        '<div class="vpscs-rc-qr-tip">请打开手机支付 App 扫码付款，支付后本弹窗自动到账</div>' +
-        (data.data ? '<a class="vpscs-rc-open-link" href="' + esc(data.data) + '" target="_blank" rel="noopener">在浏览器中打开支付链接</a>' : '') +
-        '<div class="vpscs-rc-qr-tip" data-rc-wait>等待支付中…</div>' +
-        '<button type="button" class="vpscs-rc-back" data-rc-cancel>取消支付</button>';
+        '<div class="vpscs-rc-qr-tip">' + T('请打开手机支付 App 扫码付款，支付后本弹窗自动到账', 'Scan the code with your mobile payment app; this dialog updates automatically after payment') + '</div>' +
+        (data.data ? '<a class="vpscs-rc-open-link" href="' + esc(data.data) + '" target="_blank" rel="noopener">' + T('在浏览器中打开支付链接', 'Open payment link in browser') + '</a>' : '') +
+        '<div class="vpscs-rc-qr-tip" data-rc-wait>' + T('等待支付中…', 'Waiting for payment…') + '</div>' +
+        '<button type="button" class="vpscs-rc-back" data-rc-cancel>' + T('取消支付', 'Cancel payment') + '</button>';
       body.querySelector('[data-rc-cancel]').addEventListener('click', function () { destroy(true); });
       if (!data.qrcode) {
         var qr = body.querySelector('[data-rc-qr]');
-        qr.textContent = '二维码生成失败，请用下方链接打开支付';
+        qr.textContent = T('二维码生成失败，请用下方链接打开支付', 'Failed to generate the QR code; use the link below to pay');
         qr.style.fontSize = '13px';
         qr.style.color = '#111';
         qr.style.padding = '16px';
@@ -1364,10 +1503,10 @@
       var body = buildModal();
       body.innerHTML =
         '<div class="vpscs-rc-pay-amount">¥' + esc(data.pay_amount) + '</div>' +
-        '<div class="vpscs-rc-qr-tip">支付完成后回到本弹窗自动到账</div>' +
-        '<button type="button" class="vpscs-rc-go" data-rc-open data-rc-text="前往收银台">前往收银台</button>' +
-        '<div class="vpscs-rc-qr-tip" data-rc-wait>等待支付中…</div>' +
-        '<button type="button" class="vpscs-rc-back" data-rc-cancel>取消支付</button>';
+        '<div class="vpscs-rc-qr-tip">' + T('支付完成后回到本弹窗自动到账', 'Come back to this dialog after payment; it credits automatically') + '</div>' +
+        '<button type="button" class="vpscs-rc-go" data-rc-open data-rc-text="' + T('前往收银台', 'Go to checkout') + '">' + T('前往收银台', 'Go to checkout') + '</button>' +
+        '<div class="vpscs-rc-qr-tip" data-rc-wait>' + T('等待支付中…', 'Waiting for payment…') + '</div>' +
+        '<button type="button" class="vpscs-rc-back" data-rc-cancel>' + T('取消支付', 'Cancel payment') + '</button>';
       body.querySelector('[data-rc-open]').addEventListener('click', function () {
         window.open(data.data, '_blank', 'noopener');
       });
@@ -1380,11 +1519,11 @@
       body.innerHTML =
         '<div class="vpscs-rc-done">' +
         '<div class="vpscs-rc-icon">✓</div>' +
-        '<div class="vpscs-rc-done-title">充值成功</div>' +
-        '<div class="vpscs-rc-done-sub">' + fmtAmount(state.amount * 100) + ' 已到账，余额可直接用于下单支付</div>' +
+        '<div class="vpscs-rc-done-title">' + T('充值成功', 'Top-up successful') + '</div>' +
+        '<div class="vpscs-rc-done-sub">' + fmtAmount(state.amount * 100) + T(' 已到账，余额可直接用于下单支付', ' has been credited and can be used to pay for orders') + '</div>' +
         '</div>' +
-        '<button type="button" class="vpscs-rc-go" data-rc-reload data-rc-text="刷新页面查看余额">刷新页面查看余额</button>' +
-        '<button type="button" class="vpscs-rc-back" data-rc-finish>完成</button>';
+        '<button type="button" class="vpscs-rc-go" data-rc-reload data-rc-text="' + T('刷新页面查看余额', 'Refresh to see balance') + '">' + T('刷新页面查看余额', 'Refresh to see balance') + '</button>' +
+        '<button type="button" class="vpscs-rc-back" data-rc-finish>' + T('完成', 'Done') + '</button>';
       body.querySelector('[data-rc-reload]').addEventListener('click', function () { window.location.reload(); });
       body.querySelector('[data-rc-finish]').addEventListener('click', function () { destroy(); window.location.reload(); });
     }
@@ -1408,7 +1547,7 @@
             destroy(false);
             stepCancelled();
           } else if (wait) {
-            wait.textContent = '等待支付中…（已等待 ' + Math.round(times * 2.5) + ' 秒，支付后自动到账）';
+            wait.textContent = T('等待支付中…（已等待 ' + Math.round(times * 2.5) + ' 秒，支付后自动到账）', 'Waiting for payment… (' + Math.round(times * 2.5) + 's, credits automatically after payment)');
           }
         }).catch(function () {});
       }, 2500);
@@ -1449,7 +1588,7 @@
         button.type = 'button';
         button.className = 'vpscs-rc-btn vpscs-rc-wallet-btn';
         button.setAttribute('data-vpscs-recharge', '1');
-        button.textContent = '充值';
+        button.textContent = T('充值', 'Top up');
         button.addEventListener('click', function (event) {
           event.preventDefault();
           event.stopPropagation();
@@ -1489,6 +1628,7 @@
   // —— 个人中心「重置订阅信息」增强：注入订阅选择框，重置时只重置选中的那一条 ——
   (function () {
     'use strict';
+    var T = window.vpscsT;
     function token() {
       var raw = '';
       try {
@@ -1510,7 +1650,7 @@
       if (t) headers.Authorization = t;
       return fetch('/api/v1/user/' + path, { headers: headers, credentials: 'same-origin' }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (j) {
-          if (!r.ok || (j && j.status === 'fail')) throw new Error((j && j.message) || ('请求失败（HTTP ' + r.status + '）'));
+          if (!r.ok || (j && j.status === 'fail')) throw new Error((j && j.message) || T('请求失败（HTTP ' + r.status + '）', 'Request failed (HTTP ' + r.status + ')'));
           return j ? (j.data !== undefined ? j.data : j) : null;
         });
       });
@@ -1519,7 +1659,7 @@
     function resetCard() {
       var cards = document.querySelectorAll('.n-card');
       for (var i = 0; i < cards.length; i += 1) {
-        if ((cards[i].textContent || '').indexOf('重置订阅信息') !== -1) return cards[i];
+        if (/重置订阅信息|Reset Subscription/.test(cards[i].textContent || '')) return cards[i];
       }
       return null;
     }
@@ -1534,16 +1674,17 @@
       return note;
     }
     function optionLabel(s) {
-      var exp = s.expired_at && Number(s.expired_at) !== 0 ? new Date(Number(s.expired_at) * 1000).toLocaleDateString('zh-CN', { hour12: false }) : '长期有效';
-      return (s.seq ? '订阅' + s.seq + ' · ' : '') + (s.name || '未命名套餐') + '（' + exp + '）';
+      var exp = s.expired_at && Number(s.expired_at) !== 0 ? new Date(Number(s.expired_at) * 1000).toLocaleDateString(window.vpscsIsEn() ? 'en-US' : 'zh-CN', { hour12: false }) : T('长期有效', 'No expiry');
+      var prefix = s.seq ? T('订阅', 'Sub ') + s.seq + ' · ' : '';
+      return prefix + (s.name || T('未命名套餐', 'Unnamed plan')) + T('（', ' (') + exp + T('）', ')');
     }
     function refreshOptions(select) {
       api('getSubscriptions').then(function (list) {
         list = list || [];
         select.innerHTML = list.length
           ? list.map(function (s) { return '<option value="' + s.id + '">' + optionLabel(s) + '</option>'; }).join('')
-          : '<option value="">当前账号</option>';
-      }).catch(function () { select.innerHTML = '<option value="">当前账号</option>'; });
+          : '<option value="">' + T('当前账号', 'Current account') + '</option>';
+      }).catch(function () { select.innerHTML = '<option value="">' + T('当前账号', 'Current account') + '</option>'; });
     }
     function paintSelect() {
       if (!onProfile()) return;
@@ -1556,7 +1697,7 @@
         var holder = document.createElement('label');
         holder.className = 'vpscs-reset-pick';
         holder.setAttribute('data-vpscs-reset-select', '1');
-        holder.innerHTML = '<span>选择要重置的订阅</span><select data-vpscs-reset-value></select>';
+        holder.innerHTML = '<span>' + T('选择要重置的订阅', 'Choose the subscription to reset') + '</span><select data-vpscs-reset-value></select>';
         content.insertBefore(holder, content.firstChild);
         select = holder.querySelector('select');
         refreshOptions(select);
@@ -1571,17 +1712,17 @@
       if (!button || !onProfile()) return;
       var card = resetCard();
       if (!card || !card.contains(button)) return;
-      if (!/^重置/.test((button.textContent || '').trim())) return;
+      if (!/^(重置|Reset)/i.test((button.textContent || '').trim())) return;
       event.preventDefault();
       event.stopPropagation();
       var select = card.querySelector('[data-vpscs-reset-value]');
       var id = select ? select.value : '';
-      var name = select && select.selectedOptions && select.selectedOptions[0] ? select.selectedOptions[0].textContent : '当前账号';
-      if (!window.confirm('确定重置「' + name + '」的订阅信息吗？\n重置后该订阅的链接与 UUID 会立即更换，旧链接马上失效。')) return;
+      var name = select && select.selectedOptions && select.selectedOptions[0] ? select.selectedOptions[0].textContent : T('当前账号', 'Current account');
+      if (!window.confirm(T('确定重置「' + name + '」的订阅信息吗？\n重置后该订阅的链接与 UUID 会立即更换，旧链接马上失效。', 'Reset the subscription info for "' + name + '"?\nThe link and UUID will change immediately and the old link will stop working.'))) return;
       var note = noteNode(card);
-      note.textContent = '正在重置…';
+      note.textContent = T('正在重置…', 'Resetting…');
       api('resetSecurity' + (id ? '?subscription_id=' + encodeURIComponent(id) : '')).then(function () {
-        note.textContent = '✅ 已重置「' + name + '」的订阅链接，旧链接已失效';
+        note.textContent = T('✅ 已重置「' + name + '」的订阅链接，旧链接已失效', '✅ Reset the link for "' + name + '". The old link no longer works.');
         window.setTimeout(function () { note.textContent = ''; }, 8000);
       }).catch(function (error) {
         note.textContent = '❌ ' + error.message;
