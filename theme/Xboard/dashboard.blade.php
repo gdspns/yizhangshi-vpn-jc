@@ -184,11 +184,13 @@
   .vpscs-period-top .n-card__content { display: grid !important; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; padding: 14px 16px !important; }
   .vpscs-period-top .n-card__content hr { display: none !important; }
   .vpscs-period-top .n-card__content > div { min-width: 0; box-sizing: border-box; }
-  .vpscs-period-row { width: 100%; box-sizing: border-box; display: grid !important; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 9px; padding: 12px 13px !important; border-radius: 12px !important; border-width: 1px !important; border-color: #2c3b33 !important; background: #141b17; white-space: nowrap; transition: background .18s ease, border-color .18s ease; }
-  .vpscs-period-row::before { content: ''; width: 18px; height: 18px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid #46584d; background: transparent; }
+  .vpscs-period-row { width: 100%; box-sizing: border-box; display: grid !important; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px; padding: 10px 11px !important; border-radius: 12px !important; border-width: 1px !important; border-color: #2c3b33 !important; background: #141b17; white-space: nowrap; transition: background .18s ease, border-color .18s ease; }
+  .vpscs-period-row::before { content: ''; width: 16px; height: 16px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid #46584d; background: transparent; }
   .vpscs-period-row[class~="border-primary"] { background: #16241c !important; border-color: #4fbd80 !important; }
-  .vpscs-period-row[class~="border-primary"]::before { content: '✓'; display: grid; place-items: center; color: #06100a; border-color: #4fbd80; background: #4fbd80; font-size: 12px; font-weight: 900; line-height: 1; }
-  .vpscs-period-row > div { min-width: 0; white-space: nowrap; }
+  .vpscs-period-row[class~="border-primary"]::before { content: '✓'; display: grid; place-items: center; color: #06100a; border-color: #4fbd80; background: #4fbd80; font-size: 11px; font-weight: 900; line-height: 1; }
+  /* 长套餐名（如「流量重置包」）在 150px 的格子里不能被价格挤掉 */
+  .vpscs-period-row > div:first-child { min-width: 0; font-size: 12px !important; white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis; }
+  .vpscs-period-row > div:last-child { min-width: 0; font-size: 14px !important; white-space: nowrap !important; flex-shrink: 0; }
   @media (max-width: 680px) { .vpscs-period-top .n-card__content { grid-template-columns: 1fr; } }
   @media (max-width: 820px) {
     .vl-hero-in { grid-template-columns: 1fr; text-align: center; }
