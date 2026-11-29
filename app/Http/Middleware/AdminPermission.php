@@ -58,7 +58,14 @@ class AdminPermission
             return $next($request);
         }
 
-        return response()->json(['message' => '当前管理员没有该模块的修改权限'], 403);
+        // 不能返回 403：后台 SPA 的 axios 拦截器把 401/403 都当成登录失效，
+        // 会清掉登录态跳转登录页。改用 200 + 业务码，由前端弹「当前只能查看」提示。
+        return response()->json([
+            'status'  => 'fail',
+            'code'    => 'NO_MODIFY_PERMISSION',
+            'data'    => null,
+            'message' => '当前只能查看，你没有该模块的修改权限',
+        ], 200);
     }
 
     /** 把后台路由映射到 [分组, 左侧菜单子项]。 */

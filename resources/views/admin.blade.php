@@ -221,6 +221,20 @@
       --ring: 221 83% 58%;
     }
 
+    /* 登录页整页容器用 bg-primary-foreground 当背景（浅色主题下是白色），
+     * 暗黑模式下 --primary-foreground 仍是白色，导致登录页曝光成白底。
+     * 这里单独把登录容器与其中文字还原成暗黑风格，不影响按钮前景色。 */
+    html.dark #root .min-h-svh.bg-primary-foreground {
+      background: #080d17 !important;
+      color: #e8edf6 !important;
+    }
+    html.dark #root .min-h-svh.bg-primary-foreground .text-foreground,
+    html.dark #root .min-h-svh.bg-primary-foreground .text-muted-foreground,
+    html.dark #root .min-h-svh.bg-primary-foreground h1,
+    html.dark #root .min-h-svh.bg-primary-foreground label {
+      color: #e8edf6 !important;
+    }
+
     /* 用户编辑弹窗：管理员权限树（按左侧菜单分组逐项勾选） */
     .vpscs-admin-perms { margin-top: 12px; padding: 10px 12px; border: 1px solid rgba(148,163,184,.35); border-radius: 10px; background: rgba(15,23,42,.35); font-size: 13px; }
     html:not(.dark) .vpscs-admin-perms { background: #f8fafc; border-color: #e2e8f0; }
@@ -507,6 +521,65 @@
       window.setTimeout(installWrappers, 2500);
     })();
 
+    // 权限不足：后端不再返回 403（SPA 会把 403 当成登录失效并跳登录页），
+    // 而是返回 200 + code=NO_MODIFY_PERMISSION。这里拦截并弹居中「仅可查看」提示。
+    (function () {
+      var current = null;
+
+      function inspect(text) {
+        if (typeof text !== 'string' || text.indexOf('NO_MODIFY_PERMISSION') === -1) return;
+        var payload = null;
+        try { payload = JSON.parse(text); } catch (_) {}
+        if (current && current.parentNode) return;
+
+        var mask = document.createElement('div');
+        var box = document.createElement('div');
+        box.style.cssText = 'width:min(420px,92vw);box-sizing:border-box;background:#181b21;color:#e8eaed;border:1px solid #2c323b;border-radius:14px;padding:24px 24px 18px;box-shadow:0 20px 60px rgba(0,0,0,.6);font-family:system-ui,-apple-system,"Segoe UI",sans-serif;';
+        box.innerHTML = '<div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;">'
+          + '<span style="flex:none;width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:rgba(250,173,20,.15);color:#f0b232;font-size:20px;line-height:1;">ⓘ</span>'
+          + '<strong style="font-size:17px;font-weight:600;">仅可查看</strong></div>'
+          + '<p style="margin:0 0 20px;font-size:14px;line-height:1.7;color:#aeb5bf;"></p>'
+          + '<div style="text-align:right;"><button type="button" data-ok style="appearance:none;border:0;border-radius:8px;background:#3b82f6;color:#fff;font-size:14px;font-weight:500;padding:9px 22px;cursor:pointer;">知道了</button></div>';
+        box.querySelector('p').textContent = (payload && payload.message) || '当前管理员没有该模块的修改权限，你只能查看，无法修改保存。';
+        mask.style.cssText = 'position:fixed;inset:0;z-index:2147483647;display:flex;align-items:center;justify-content:center;background:rgba(3,6,10,.62);backdrop-filter:blur(2px);';
+        function close() { if (mask.parentNode) mask.parentNode.removeChild(mask); }
+        mask.addEventListener('click', function (e) { if (e.target === mask || e.target.hasAttribute('data-ok')) close(); });
+        mask.appendChild(box);
+        document.body.appendChild(mask);
+        current = mask;
+      }
+
+      function install() {
+        if (String(window.fetch).indexOf('vpscs-noperm-fetch') < 0) {
+          var nf = window.fetch.bind(window);
+          window.fetch = function (input, init) {
+            /* vpscs-noperm-fetch */
+            return nf(input, init).then(function (res) {
+              try { res.clone().text().then(inspect).catch(function () {}); } catch (_) {}
+              return res;
+            });
+          };
+        }
+        if (String(XMLHttpRequest.prototype.open).indexOf('vpscs-noperm-xhr') < 0) {
+          var no = XMLHttpRequest.prototype.open;
+          XMLHttpRequest.prototype.open = function () {
+            /* vpscs-noperm-xhr */
+            this.addEventListener('load', function () {
+              try {
+                var txt = (this.responseType === 'json' && this.response)
+                  ? JSON.stringify(this.response) : this.responseText;
+                inspect(txt);
+              } catch (_) {}
+            });
+            return no.apply(this, arguments);
+          };
+        }
+      }
+      install();
+      window.addEventListener('load', install);
+      window.setTimeout(install, 2500);
+    })();
+
     (function () {
       var nativeFetch = window.fetch.bind(window);
       var profiles = [];
@@ -529,20 +602,9 @@
       }
       window.fetch = function (input, init) {
         var url = typeof input === 'string' ? input : input.url;
-        var selectedId = activeSubscriptionId();
-        var targetsSubscription = selectedId && /\/api\/v2\/admin\/(user\/(update|resetSecret|drop)|order\/|stat\/user)/i.test(url);
-        if (targetsSubscription && typeof input === 'string') {
-          try { var parsed = new URL(input, location.origin); ['id', 'user_id'].forEach(function (key) { if (parsed.searchParams.has(key)) parsed.searchParams.set(key, selectedId); }); input = parsed.pathname + parsed.search; url = input; } catch (_) {}
-        }
-        if (targetsSubscription && init && typeof init.body === 'string') {
-          try {
-            var body = JSON.parse(init.body);
-            if ('id' in body) body.id = Number(selectedId);
-            if ('user_id' in body) body.user_id = Number(selectedId);
-            if (Array.isArray(body.user_ids)) body.user_ids = [Number(selectedId)];
-            init = Object.assign({}, init, { body: JSON.stringify(body) });
-          } catch (_) {}
-        }
+        // 不再按「当前订阅」改写 user/update 等通用接口的 id：
+        // 这些接口是改账号密码/邮箱/管理员权限的，id 必须是弹窗里那条账号本身。
+        // 订阅的流量/到期/删除/切换都走 /user/subscription/* 专属接口，自带正确 id。
         return nativeFetch(input, init).then(function (response) {
           if (/user\/getUserInfoById/i.test(url)) response.clone().json().then(function (payload) {
             profiles = payload.data && payload.data.subscription_profiles || [];
@@ -558,15 +620,8 @@
       var nativeOpen = XMLHttpRequest.prototype.open;
       var nativeSend = XMLHttpRequest.prototype.send;
       XMLHttpRequest.prototype.open = function (method, url) {
-        var selectedId = activeSubscriptionId();
+        // 与 fetch 同理：不再把通用接口的 id 改写成订阅 id，避免改错账号。
         var nextUrl = String(url);
-        if (selectedId && /\/(user\/(update|resetSecret|destroy)|order\/|stat\/getStatUser)/i.test(nextUrl)) {
-          try {
-            var parsed = new URL(nextUrl, location.origin);
-            ['id', 'user_id'].forEach(function (key) { if (parsed.searchParams.has(key)) parsed.searchParams.set(key, selectedId); });
-            nextUrl = parsed.href;
-          } catch (_) {}
-        }
         this.__vpscsUrl = nextUrl;
         this.addEventListener('load', function () {
           var url = this.__vpscsUrl || '';
@@ -584,25 +639,9 @@
         return nativeOpen.apply(this, [method, nextUrl].concat(Array.prototype.slice.call(arguments, 2)));
       };
       XMLHttpRequest.prototype.send = function (body) {
-        var selectedId = activeSubscriptionId();
-        if (selectedId && /\/(user\/(update|resetSecret|destroy)|order\/|stat\/getStatUser)/i.test(this.__vpscsUrl || '') && typeof body === 'string') {
-          try {
-            var payload = JSON.parse(body);
-            if ('id' in payload) payload.id = Number(selectedId);
-            if ('user_id' in payload) payload.user_id = Number(selectedId);
-            if (Array.isArray(payload.user_ids)) payload.user_ids = [Number(selectedId)];
-            body = JSON.stringify(payload);
-          } catch (_) {}
-        }
+        // 与 fetch 同理：不再把通用接口的 id 改写成订阅 id，避免改错账号。
         return nativeSend.call(this, body);
       };
-      // 只有「编辑用户」弹窗里的订阅面板打开时，才允许把请求里的 id
-      // 换成选中的订阅 id。否则在列表里直接点删除，会被上一轮残留的
-      // 订阅 id 劫持，删错账号。
-      function activeSubscriptionId() {
-        if (!document.querySelector('.vpscs-admin-subscriptions')) return '';
-        return sessionStorage.getItem('vpscs_admin_subscription_id') || '';
-      }
       // 备注号：后端按 id 升序算好的 seq，用户端「我的订阅」用同一个数字。
       function profileNo(item, index) {
         var no = Number(item && item.seq);
