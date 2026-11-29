@@ -252,6 +252,21 @@
   /* 语言菜单：只留简体中文/English，CSS 在首次绘制前隐藏其余项，避免展开瞬间闪现 */
   .n-base-select-menu[data-vpscs-lang-menu] .n-base-select-menu-option-wrapper > .n-base-select-option:nth-child(n+2):not(:nth-child(3)) { display: none !important; }
   .n-base-select-menu[data-vpscs-lang-menu] { --n-height: calc(var(--n-option-height) * 2) !important; }
+  /* 登录页公告框：有公告才由脚本插入，无公告时页面不出现该区域。 */
+  body[data-xg-route="/login"] #app .max-w-md > .vpscs-login-notice {
+    margin: 0 20px 18px;
+    padding: 13px 15px;
+    border: 1px solid #28382f;
+    border-radius: 10px;
+    background: rgba(15, 24, 19, .96) !important;
+    color: #c9d8cd;
+    box-shadow: 0 10px 24px rgba(0, 0, 0, .25);
+    font-size: 13px;
+    line-height: 1.7;
+  }
+  body[data-xg-route="/login"] #app .max-w-md > .vpscs-login-notice + .vpscs-login-notice { margin-top: -8px; }
+  body[data-xg-route="/login"] #app .vpscs-login-notice h3 { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: #7fe0a5; }
+  body[data-xg-route="/login"] #app .vpscs-login-notice p { margin: 0; white-space: pre-wrap; word-break: break-word; color: #b9c9be; }
 </style>
 <script>
   (function () {
@@ -307,6 +322,79 @@
       event.stopPropagation();
       location.href = '/';
     }, true);
+  })();
+</script>
+<script>
+  (function () {
+    'use strict';
+    var notices = [], loaded = false, busy = false;
+
+    function isEnglish() {
+      return typeof window.vpscsIsEn === 'function' ? window.vpscsIsEn() : /^en/i.test(document.documentElement.lang || '');
+    }
+
+    function load() {
+      if (loaded || busy) return;
+      busy = true;
+      fetch('/api/v1/guest/notice/login', { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+        .then(function (response) { return response.json().catch(function () { return {}; }); })
+        .then(function (payload) {
+          loaded = true;
+          notices = (payload && payload.data) || [];
+          paint();
+        })
+        .catch(function () { busy = false; });
+    }
+
+    function loginCard() {
+      if ((document.body.getAttribute('data-xg-route') || '') !== '/login') return null;
+      var card = document.querySelector('#app .n-card');
+      if (!card || !card.querySelector('input[type="email"]') || !card.querySelector('input[type="password"]')) return null;
+      return card;
+    }
+
+    function paint() {
+      var card = loginCard();
+      if (!card) return;
+      var en = isEnglish();
+      var existing = card.querySelectorAll(':scope > .vpscs-login-notice');
+      var wanted = notices.filter(function (item) {
+        return item && String(item.content || (en ? item.content_en : '') || '').trim();
+      });
+      var unchanged = existing.length === wanted.length;
+      if (unchanged) {
+        Array.prototype.forEach.call(existing, function (node, index) {
+          if (node.dataset.vpscsLang !== (en ? 'en' : 'zh') || Number(node.dataset.vpscsId) !== Number(wanted[index].id)) unchanged = false;
+        });
+      }
+      if (unchanged) return;
+      Array.prototype.forEach.call(existing, function (node) { node.remove(); });
+      wanted.forEach(function (item) {
+        var title = en ? (item.title_en || item.title) : (item.title || item.title_en);
+        var content = en ? (item.content_en || item.content) : (item.content || item.content_en);
+        var box = document.createElement('div');
+        box.className = 'vpscs-login-notice';
+        box.dataset.vpscsLang = en ? 'en' : 'zh';
+        box.dataset.vpscsId = item.id;
+        var heading = document.createElement('h3');
+        heading.textContent = title || '';
+        var body = document.createElement('p');
+        body.textContent = content || '';
+        box.appendChild(heading);
+        box.appendChild(body);
+        card.appendChild(box);
+      });
+    }
+
+    function boot() {
+      load();
+      window.setInterval(function () { load(); paint(); }, 900);
+      var app = document.getElementById('app');
+      if (app) new MutationObserver(function () { paint(); }).observe(app, { childList: true, subtree: true });
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+    else boot();
   })();
 </script>
 

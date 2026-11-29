@@ -1,0 +1,154 @@
+.vpscs-ln-open {
+  margin-left: 12px;
+  padding: 6px 14px;
+  border: 1px solid rgba(102, 126, 234, .55);
+  border-radius: 8px;
+  background: rgba(79, 110, 247, .12);
+  color: #9db4ff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background .18s ease, color .18s ease;
+}
+.vpscs-ln-open:hover { background: rgba(79, 110, 247, .26); color: #dbe4ff; }
+
+.vpscs-ln-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(3, 7, 14, .76);
+  backdrop-filter: blur(4px);
+}
+.vpscs-ln-dialog {
+  width: min(980px, 100%);
+  max-height: min(780px, 92vh);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid #2d3548;
+  border-radius: 16px;
+  background: #111827;
+  color: #e6ecf7;
+  box-shadow: 0 30px 90px rgba(0, 0, 0, .6);
+  font-family: inherit;
+}
+.vpscs-ln-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 20px 24px;
+  border-bottom: 1px solid #263044;
+  background: #151d2e;
+}
+.vpscs-ln-head h2 { margin: 0 0 6px; font-size: 18px; color: #f3f6ff; }
+.vpscs-ln-head p { margin: 0; font-size: 12px; line-height: 1.6; color: #94a3b8; }
+.vpscs-ln-close {
+  border: 0;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 26px;
+  line-height: 1;
+  cursor: pointer;
+}
+.vpscs-ln-close:hover { color: #fff; }
+.vpscs-ln-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(320px, 420px);
+  gap: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.vpscs-ln-list, .vpscs-ln-form { padding: 20px 24px; overflow-y: auto; }
+.vpscs-ln-list { border-right: 1px solid #263044; }
+.vpscs-ln-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.vpscs-ln-list-head strong { font-size: 14px; }
+.vpscs-ln-status { min-height: 18px; margin-bottom: 8px; font-size: 12px; }
+.vpscs-ln-empty {
+  padding: 28px 12px;
+  border: 1px dashed #334155;
+  border-radius: 10px;
+  color: #7f8ca5;
+  font-size: 13px;
+  text-align: center;
+}
+.vpscs-ln-item {
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  border: 1px solid #2b3449;
+  border-radius: 10px;
+  background: #151e2d;
+}
+.vpscs-ln-item-main { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.vpscs-ln-item-main strong { font-size: 14px; color: #e9eef9; }
+.vpscs-ln-item-main p { flex: 1 0 100%; margin: 6px 0 0; font-size: 12px; color: #9aa7bd; line-height: 1.5; }
+.vpscs-ln-badge {
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: #293143;
+  color: #9aa7bd;
+  font-size: 11px;
+}
+.vpscs-ln-badge.is-on { background: rgba(52, 211, 153, .16); color: #6ee7b7; }
+.vpscs-ln-item-actions { display: flex; gap: 8px; margin-top: 10px; }
+.vpscs-ln-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 12px;
+  color: #bcc7da;
+  font-size: 12px;
+  font-weight: 600;
+}
+.vpscs-ln-form input[type="text"],
+.vpscs-ln-form input:not([type]),
+.vpscs-ln-form textarea {
+  width: 100%;
+  padding: 9px 10px;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  background: #0d1422;
+  color: #eaf0fb;
+  font-size: 13px;
+  font-family: inherit;
+  box-sizing: border-box;
+  resize: vertical;
+}
+.vpscs-ln-form input:focus, .vpscs-ln-form textarea:focus { outline: none; border-color: #6f8cff; }
+.vpscs-ln-form .vpscs-ln-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 14px;
+}
+.vpscs-ln-form .vpscs-ln-check input { width: 16px; height: 16px; accent-color: #6f8cff; }
+.vpscs-ln-actions { display: flex; gap: 10px; }
+.vpscs-ln-btn {
+  padding: 7px 12px;
+  border: 1px solid #334155;
+  border-radius: 8px;
+  background: #1b2435;
+  color: #dbe4f3;
+  font-size: 12px;
+  cursor: pointer;
+}
+.vpscs-ln-btn:hover { border-color: #5b6f9e; }
+.vpscs-ln-btn.is-primary { border-color: #5f79f5; background: #4662e8; color: #fff; }
+.vpscs-ln-btn.is-primary:hover { background: #5875f4; }
+.vpscs-ln-btn.is-danger { border-color: #7f333c; color: #ffa6a6; }
+.vpscs-ln-btn.is-danger:hover { background: rgba(220, 38, 38, .18); }
+
+@media (max-width: 820px) {
+  .vpscs-ln-body { grid-template-columns: 1fr; overflow-y: auto; }
+  .vpscs-ln-list { border-right: 0; border-bottom: 1px solid #263044; }
+}

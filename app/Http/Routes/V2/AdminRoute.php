@@ -175,6 +175,11 @@ class AdminRoute
                 $router->post('/drop', [NoticeController::class, 'drop']);
                 $router->post('/show', [NoticeController::class, 'show']);
                 $router->post('/sort', [NoticeController::class, 'sort']);
+                // 登录页公告（在公告管理界面里维护）
+                $router->get('/login/fetch', [NoticeController::class, 'loginFetch']);
+                $router->post('/login/save', [NoticeController::class, 'loginSave']);
+                $router->post('/login/show', [NoticeController::class, 'loginShow']);
+                $router->post('/login/drop', [NoticeController::class, 'loginDrop']);
             });
 
             // Ticket

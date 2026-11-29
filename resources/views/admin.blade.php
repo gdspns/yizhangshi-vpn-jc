@@ -234,6 +234,23 @@
     html.dark #root .min-h-svh.bg-primary-foreground label {
       color: #e8edf6 !important;
     }
+    /* 管理员登录页底部公告框：无公告时脚本不插入节点，自然隐藏。 */
+    #root .vpscs-admin-login-notice {
+      width: 100%;
+      box-sizing: border-box;
+      margin-top: 4px;
+      padding: 14px 16px;
+      border: 1px solid #2a3548;
+      border-radius: 12px;
+      background: rgba(17, 24, 39, .94);
+      color: #dbe4f3;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, .28);
+      font-size: 13px;
+      line-height: 1.7;
+    }
+    #root .vpscs-admin-login-notice + .vpscs-admin-login-notice { margin-top: 10px; }
+    #root .vpscs-admin-login-notice h3 { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: #a8b9ff; }
+    #root .vpscs-admin-login-notice p { margin: 0; white-space: pre-wrap; word-break: break-word; color: #c8d3e6; }
 
     /* 用户编辑弹窗：管理员权限树（按左侧菜单分组逐项勾选） */
     .vpscs-admin-perms { margin-top: 12px; padding: 10px 12px; border: 1px solid rgba(148,163,184,.35); border-radius: 10px; background: rgba(15,23,42,.35); font-size: 13px; }
@@ -253,13 +270,14 @@
   @php
     // 用资源指纹代替手写版本号，避免 Cloudflare 边缘节点继续提供旧文件。
     $swSignature = '';
-    foreach (['software-admin.js', 'software-admin.css'] as $swFile) {
+    foreach (['software-admin.js', 'software-admin.css', 'login-notice-admin.js', 'login-notice-admin.css'] as $swFile) {
         $swPath = public_path('assets/' . $swFile);
         $swSignature .= @filemtime($swPath) . '|' . @filesize($swPath) . '|';
     }
     $swVersion = substr(md5($swSignature), 0, 10);
   @endphp
   <link rel="stylesheet" href="/assets/software-admin.css?v={{ $swVersion }}">
+  <link rel="stylesheet" href="/assets/login-notice-admin.css?v={{ $swVersion }}">
 </head>
 
 <body>
@@ -1564,6 +1582,95 @@
     };
   </script>
   <script defer src="/assets/software-admin.js?v={{ $swVersion }}"></script>
+  <script>
+    window.vpscsLoginNoticeAdmin = {
+      apiBase: @json('/api/v2/' . $secure_path . '/notice')
+    };
+  </script>
+  <script defer src="/assets/login-notice-admin.js?v={{ $swVersion }}"></script>
+  <script>
+  (function () {
+    'use strict';
+    var notices = [], loaded = false, busy = false;
+
+    function isEnglish() {
+      if (/^en/i.test(document.documentElement.lang || '')) return true;
+      var keys = Object.keys(localStorage);
+      for (var i = 0; i < keys.length; i += 1) {
+        if (!/(lang|locale|i18n)/i.test(keys[i])) continue;
+        var value = String(localStorage.getItem(keys[i]) || '');
+        if (/^en|en[-_]?us/i.test(value)) return true;
+      }
+      return false;
+    }
+
+    function load() {
+      if (loaded || busy) return;
+      busy = true;
+      fetch('/api/v1/guest/notice/login', { headers: { Accept: 'application/json' }, credentials: 'same-origin' })
+        .then(function (response) { return response.json().catch(function () { return {}; }); })
+        .then(function (payload) {
+          loaded = true;
+          notices = (payload && payload.data) || [];
+          paint();
+        })
+        .catch(function () { busy = false; });
+    }
+
+    function loginCard() {
+      if (!/(^|#)\/sign-in/.test(location.hash || '')) return null;
+      var inputs = document.querySelectorAll('#root form input[name="email"], #root form input[name="password"]');
+      if (inputs.length < 2) return null;
+      var form = inputs[0].closest('form');
+      var card = form && form.closest('.rounded-xl');
+      return card && card.parentElement ? card.parentElement : null;
+    }
+
+    function paint() {
+      var host = loginCard();
+      if (!host) return;
+      var en = isEnglish();
+      var existing = host.querySelectorAll('.vpscs-admin-login-notice');
+      var wanted = notices.filter(function (item) {
+        return item && String(item.content || (en ? item.content_en : '') || '').trim();
+      });
+      if (existing.length === wanted.length && !Array.prototype.some.call(existing, function (node) { return node.dataset.vpscsLang !== (en ? 'en' : 'zh'); })) return;
+      Array.prototype.forEach.call(existing, function (node) { node.remove(); });
+      var card = host.querySelector('.rounded-xl');
+      wanted.forEach(function (item) {
+        var title = en ? (item.title_en || item.title) : (item.title || item.title_en);
+        var content = en ? (item.content_en || item.content) : (item.content || item.content_en);
+        var box = document.createElement('div');
+        box.className = 'vpscs-admin-login-notice';
+        box.dataset.vpscsLang = en ? 'en' : 'zh';
+        var heading = document.createElement('h3');
+        heading.textContent = title || '';
+        var body = document.createElement('p');
+        body.textContent = content || '';
+        box.appendChild(heading);
+        box.appendChild(body);
+        if (card && card.nextSibling) host.insertBefore(box, card.nextSibling);
+        else host.appendChild(box);
+      });
+    }
+
+    function boot() {
+      load();
+      var timer = window.setInterval(function () {
+        if (/sign-in/.test(location.hash || '')) { load(); paint(); }
+      }, 900);
+      window.setTimeout(function () { window.clearInterval(timer); }, 30000);
+      var root = document.getElementById('root');
+      if (root) {
+        new MutationObserver(function () { paint(); }).observe(root, { childList: true, subtree: true });
+      }
+      window.addEventListener('hashchange', function () { load(); paint(); });
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+    else boot();
+  })();
+  </script>
 </body>
 
 </html>
