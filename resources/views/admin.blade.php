@@ -389,6 +389,27 @@
         return !!sw.checked;
       }
 
+      function setPermDetail(payload) {
+        // 详情接口可能在权限面板建好之后才返回；用版本号让面板稍后回填。
+        window.vpscsAdminPermsDetail = payload && payload.data || null;
+        window.vpscsAdminPermsDetailVersion = (window.vpscsAdminPermsDetailVersion || 0) + 1;
+      }
+      function clearPermDirty() {
+        // 保存成功后允许下一次详情回填覆盖面板里的草稿。
+        Array.prototype.forEach.call(document.querySelectorAll('.vpscs-admin-perms'), function (box) {
+          box.dataset.vpscsDirty = '';
+          box.dataset.vpscsDetailVersion = '';
+        });
+      }
+      function applySavedDraft() {
+        // 保存成功后先把刚提交的勾选当作最新详情，避免等不到详情接口而显示旧状态。
+        var draft = window.vpscsAdminPermsSavedDraft;
+        if (draft === undefined || draft === null) return;
+        if (!window.vpscsAdminPermsDetail) window.vpscsAdminPermsDetail = {};
+        window.vpscsAdminPermsDetail.admin_permissions = draft;
+        window.vpscsAdminPermsDetailVersion = (window.vpscsAdminPermsDetailVersion || 0) + 1;
+        window.vpscsAdminPermsSavedDraft = null;
+      }
       function applyPreset(box) {
         var detail = window.vpscsAdminPermsDetail;
         var perms = detail && detail.admin_permissions;
@@ -400,6 +421,7 @@
             input.checked = all || checked.indexOf(input.value) >= 0;
           });
         });
+        box.dataset.vpscsDetailVersion = String(window.vpscsAdminPermsDetailVersion || 0);
       }
 
       function buildPanel(dialog) {
@@ -424,7 +446,7 @@
         box.querySelectorAll('.vpscs-perm-head').forEach(function (head) {
           head.addEventListener('click', function () { head.parentElement.classList.toggle('open'); });
         });
-        box.addEventListener('change', function () { permDraft = readPanel(box); });
+        box.addEventListener('change', function () { box.dataset.vpscsDirty = '1'; permDraft = readPanel(box); });
         if (field && field.parentElement) {
           field.parentElement.insertBefore(box, field.nextSibling);
         } else {
@@ -442,7 +464,14 @@
         });
         document.querySelectorAll('[role="dialog"]').forEach(function (dialog) {
           var box = buildPanel(dialog);
-          if (box) box.style.display = isAdminOn(dialog) ? '' : 'none';
+          if (!box) return;
+          // 详情接口晚于面板返回时重新回填；用户正在改勾选时不覆盖草稿。
+          var version = String(window.vpscsAdminPermsDetailVersion || 0);
+          if (box.dataset.vpscsDirty !== '1' && box.dataset.vpscsDetailVersion !== version) {
+            applyPreset(box);
+            permDraft = readPanel(box);
+          }
+          box.style.display = isAdminOn(dialog) ? '' : 'none';
         });
       }
 
@@ -483,13 +512,15 @@
                 var perms = collectPermissions();
                 if (perms !== undefined) {
                   body.admin_permissions = perms;
+                  window.vpscsAdminPermsSavedDraft = perms;
                   init = Object.assign({}, init, { body: JSON.stringify(body) });
                 }
               } catch (_) {}
             }
             return nativeFetch(input, init).then(function (response) {
+              if (/user\/update/i.test(url)) applySavedDraft(); clearPermDirty();
               if (/user\/getUserInfoById/i.test(url)) response.clone().json().then(function (payload) {
-                window.vpscsAdminPermsDetail = payload && payload.data || null;
+                setPermDetail(payload);
               }).catch(function () {});
               return response;
             });
@@ -500,10 +531,12 @@
           XMLHttpRequest.prototype.open = function (method, url) {
             this.__vpscsPermUrl = String(url);
             this.addEventListener('load', function () {
-              if (!/user\/getUserInfoById/i.test(this.__vpscsPermUrl || '')) return;
+              var requestUrl = this.__vpscsPermUrl || '';
+              if (/user\/update/i.test(requestUrl)) applySavedDraft(); clearPermDirty();
+              if (!/user\/getUserInfoById/i.test(requestUrl)) return;
               try {
                 var payload = this.responseType === 'json' && this.response ? this.response : JSON.parse(this.responseText);
-                window.vpscsAdminPermsDetail = payload && payload.data || null;
+                setPermDetail(payload);
               } catch (_) {}
             });
             return nativeOpen.apply(this, arguments);
@@ -512,11 +545,14 @@
           XMLHttpRequest.prototype.send = function (body) {
             // 后台 bundle 可能缓存了早期的 open 包装，所以两种来源都认。
             var url = this.__vpscsPermUrl || this.__vpscsUrl || '';
+            if (/user\/update/i.test(url)) {
+              this.addEventListener('load', function () { applySavedDraft(); clearPermDirty(); });
+            }
             if (/user\/getUserInfoById/i.test(url)) {
               this.addEventListener('load', function () {
                 try {
                   var payload = this.responseType === 'json' && this.response ? this.response : JSON.parse(this.responseText);
-                  window.vpscsAdminPermsDetail = payload && payload.data || null;
+                  setPermDetail(payload);
                 } catch (_) {}
               });
             }
@@ -526,6 +562,7 @@
                 var perms = collectPermissions();
                 if (perms !== undefined) {
                   payload.admin_permissions = perms;
+                  window.vpscsAdminPermsSavedDraft = perms;
                   body = JSON.stringify(payload);
                 }
               } catch (_) {}
