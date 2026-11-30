@@ -389,31 +389,105 @@
         return !!sw.checked;
       }
 
-      function setPermDetail(payload) {
-        // 详情接口可能在权限面板建好之后才返回；用版本号让面板稍后回填。
-        window.vpscsAdminPermsDetail = payload && payload.data || null;
+      // 每个编辑对象的权限单独缓存：后台编辑弹窗只有「是否管理员」开关，
+      // 用户数据来自 /user/fetch 列表，不会调用 /user/getUserInfoById。
+      var permUsers = window.vpscsAdminPermsUsers = window.vpscsAdminPermsUsers || {};
+      function bumpPermVersion() {
         window.vpscsAdminPermsDetailVersion = (window.vpscsAdminPermsDetailVersion || 0) + 1;
       }
+      function setPermDetail(payload) {
+        var detail = payload && payload.data;
+        if (!detail || !detail.id) return;
+        permUsers[detail.id] = {
+          admin_permissions: detail.admin_permissions,
+          email: detail.email,
+          uuid: detail.uuid,
+          loaded: true
+        };
+        bumpPermVersion();
+      }
+      function primePermUsers(payload) {
+        if (window.vpscsAdminPermsSaving) return;
+        var data = payload && payload.data;
+        var list = data && Array.isArray(data.data) ? data.data : (Array.isArray(data) ? data : null);
+        if (!list) return;
+        list.forEach(function (user) {
+          if (!user || !user.id) return;
+          permUsers[user.id] = {
+            admin_permissions: user.admin_permissions,
+            email: user.email,
+            uuid: user.uuid,
+            loaded: true
+          };
+        });
+        bumpPermVersion();
+      }
       function clearPermDirty() {
-        // 保存成功后允许下一次详情回填覆盖面板里的草稿。
         Array.prototype.forEach.call(document.querySelectorAll('.vpscs-admin-perms'), function (box) {
           box.dataset.vpscsDirty = '';
           box.dataset.vpscsDetailVersion = '';
         });
       }
       function applySavedDraft() {
-        // 保存成功后先把刚提交的勾选当作最新详情，避免等不到详情接口而显示旧状态。
+        // 保存成功后立刻把刚提交的勾选当作最新数据，避免再次打开时读到旧值。
         var draft = window.vpscsAdminPermsSavedDraft;
-        if (draft === undefined || draft === null) return;
-        if (!window.vpscsAdminPermsDetail) window.vpscsAdminPermsDetail = {};
-        window.vpscsAdminPermsDetail.admin_permissions = draft;
-        window.vpscsAdminPermsDetailVersion = (window.vpscsAdminPermsDetailVersion || 0) + 1;
+        var id = window.vpscsAdminPermsSavedUserId;
+        if (draft === undefined || draft === null || !id) return;
+        permUsers[id] = Object.assign({}, permUsers[id] || {}, { admin_permissions: draft, loaded: true });
+        bumpPermVersion();
         window.vpscsAdminPermsSavedDraft = null;
+        window.vpscsAdminPermsSavedUserId = null;
+      }
+      function fetchUserPerms(id) {
+        if (!id) return;
+        var entry = permUsers[id];
+        if (entry && (entry.loaded || entry.loading)) return;
+        permUsers[id] = entry || {};
+        permUsers[id].loading = true;
+        var token = '';
+        try { token = JSON.parse(localStorage.getItem('XBOARD_ACCESS_TOKEN') || '{}').value || ''; } catch (_) {}
+        var base = (window.settings && window.settings.base_url) || '/';
+        var secure = (window.settings && window.settings.secure_path) || '';
+        var url = (base.charAt(base.length - 1) === '/' ? base : base + '/')
+          + 'api/v2' + secure + '/user/getUserInfoById?id=' + encodeURIComponent(id);
+        var doFetch = window.__vpscsNativeFetch || window.fetch;
+        doFetch(url, { headers: token ? { 'Authorization': token } : {} })
+          .then(function (response) { return response.json(); })
+          .then(function (payload) {
+            var detail = payload && payload.data;
+            permUsers[id] = {
+              admin_permissions: detail ? detail.admin_permissions : null,
+              email: detail && detail.email,
+              uuid: detail && detail.uuid,
+              loaded: true
+            };
+            bumpPermVersion();
+          })
+          .catch(function () { if (permUsers[id]) permUsers[id].loading = false; });
+      }
+      function detectUserId(dialog) {
+        var text = dialog.textContent || '';
+        var m = text.match(/(?:用户)?\s*ID\s*[:：]?\s*(\d{1,10})/i);
+        if (m) return m[1];
+        var email = '';
+        var em = text.match(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/);
+        if (em) email = em[0];
+        var uuid = (text.match(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i) || [])[0] || '';
+        for (var id in permUsers) {
+          var entry = permUsers[id];
+          if (!entry) continue;
+          if (email && entry.email === email) return id;
+          if (uuid && entry.uuid === uuid) return id;
+        }
+        return '';
       }
       function applyPreset(box) {
-        var detail = window.vpscsAdminPermsDetail;
-        var perms = detail && detail.admin_permissions;
-        var all = perms === null || perms === undefined;
+        var id = box.dataset.vpscsUserId;
+        var entry = id ? permUsers[id] : null;
+        var loaded = !!(entry && entry.loaded);
+        // 没读到真实权限时先不勾选，避免把「未加载」误当成「老管理员全部权限」。
+        var perms = loaded ? entry.admin_permissions : undefined;
+        var all = loaded && (perms === null || perms === undefined);
         GROUPS.forEach(function (g) {
           var group = box.querySelector('.vpscs-perm-group[data-group="' + g.key + '"]');
           var checked = perms && typeof perms === 'object' && Array.isArray(perms[g.key]) ? perms[g.key] : [];
@@ -422,6 +496,7 @@
           });
         });
         box.dataset.vpscsDetailVersion = String(window.vpscsAdminPermsDetailVersion || 0);
+        if (id && !loaded) fetchUserPerms(id);
       }
 
       function buildPanel(dialog) {
@@ -453,6 +528,7 @@
           dialog.appendChild(box);
         }
         dialog.__vpscsPermPanel = box;
+        box.dataset.vpscsUserId = detectUserId(dialog);
         applyPreset(box);
         return box;
       }
@@ -504,6 +580,7 @@
       function installWrappers() {
         if (String(window.fetch).indexOf('admin_permissions') < 0) {
           var nativeFetch = window.fetch.bind(window);
+          window.__vpscsNativeFetch = nativeFetch;
           window.fetch = function (input, init) {
             var url = typeof input === 'string' ? input : (input && input.url) || '';
             if (/user\/update/i.test(url) && init && typeof init.body === 'string') {
@@ -513,12 +590,18 @@
                 if (perms !== undefined) {
                   body.admin_permissions = perms;
                   window.vpscsAdminPermsSavedDraft = perms;
+                  window.vpscsAdminPermsSavedUserId = body.id;
+                  window.vpscsAdminPermsSaving = true;
                   init = Object.assign({}, init, { body: JSON.stringify(body) });
                 }
               } catch (_) {}
             }
             return nativeFetch(input, init).then(function (response) {
-              if (/user\/update/i.test(url)) applySavedDraft(); clearPermDirty();
+              if (/user\/update/i.test(url)) {
+                window.vpscsAdminPermsSaving = false;
+                applySavedDraft(); clearPermDirty();
+              }
+              if (/user\/fetch/i.test(url)) response.clone().json().then(primePermUsers).catch(function () {});
               if (/user\/getUserInfoById/i.test(url)) response.clone().json().then(function (payload) {
                 setPermDetail(payload);
               }).catch(function () {});
@@ -532,7 +615,16 @@
             this.__vpscsPermUrl = String(url);
             this.addEventListener('load', function () {
               var requestUrl = this.__vpscsPermUrl || '';
-              if (/user\/update/i.test(requestUrl)) applySavedDraft(); clearPermDirty();
+              if (/user\/update/i.test(requestUrl)) {
+                window.vpscsAdminPermsSaving = false;
+                applySavedDraft(); clearPermDirty();
+              }
+              if (/user\/fetch/i.test(requestUrl)) {
+                try {
+                  var payload = this.responseType === 'json' && this.response ? this.response : JSON.parse(this.responseText);
+                  primePermUsers(payload);
+                } catch (_) {}
+              }
               if (!/user\/getUserInfoById/i.test(requestUrl)) return;
               try {
                 var payload = this.responseType === 'json' && this.response ? this.response : JSON.parse(this.responseText);
@@ -546,7 +638,18 @@
             // 后台 bundle 可能缓存了早期的 open 包装，所以两种来源都认。
             var url = this.__vpscsPermUrl || this.__vpscsUrl || '';
             if (/user\/update/i.test(url)) {
-              this.addEventListener('load', function () { applySavedDraft(); clearPermDirty(); });
+              this.addEventListener('load', function () {
+                window.vpscsAdminPermsSaving = false;
+                applySavedDraft(); clearPermDirty();
+              });
+            }
+            if (/user\/fetch/i.test(url)) {
+              this.addEventListener('load', function () {
+                try {
+                  var payload = this.responseType === 'json' && this.response ? this.response : JSON.parse(this.responseText);
+                  primePermUsers(payload);
+                } catch (_) {}
+              });
             }
             if (/user\/getUserInfoById/i.test(url)) {
               this.addEventListener('load', function () {
@@ -563,6 +666,8 @@
                 if (perms !== undefined) {
                   payload.admin_permissions = perms;
                   window.vpscsAdminPermsSavedDraft = perms;
+                  window.vpscsAdminPermsSavedUserId = payload.id;
+                  window.vpscsAdminPermsSaving = true;
                   body = JSON.stringify(payload);
                 }
               } catch (_) {}
