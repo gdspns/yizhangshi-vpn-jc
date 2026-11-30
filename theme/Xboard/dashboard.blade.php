@@ -269,6 +269,45 @@
   body[data-xg-route="/login"] #app .vpscs-login-notice p { margin: 0; white-space: pre-wrap; word-break: break-word; color: #b9c9be; }
   /* 仪表盘不展示主题自带的公告轮播（公告只在登录页公告框展示） */
   #app .n-card.w-full.cursor-pointer.overflow-hidden.rounded-md.text-white:has(.n-carousel) { display: none !important; }
+  /* ===== 用户端公告铃铛 + 公告内容弹窗 ===== */
+  #app header .vpscs-bell-wrap { position: relative; display: inline-flex; align-items: center; margin-right: 20px; }
+  #app header .vpscs-bell-btn {
+    position: relative; display: inline-flex; align-items: center; justify-content: center;
+    width: 30px; height: 30px; padding: 0; border: 0; border-radius: 8px; cursor: pointer;
+    color: rgba(255,255,255,.88); background: transparent; transition: background .15s ease;
+  }
+  #app header .vpscs-bell-btn:hover { background: rgba(112,215,157,.16); }
+  html:not(.dark) #app header .vpscs-bell-btn { color: #334155; }
+  html:not(.dark) #app header .vpscs-bell-btn:hover { background: rgba(15,23,42,.08); }
+  #app header .vpscs-bell-btn svg { width: 18px; height: 18px; }
+  #app header .vpscs-bell-badge {
+    position: absolute; top: -4px; right: -6px; min-width: 16px; height: 16px; padding: 0 4px;
+    border-radius: 8px; background: #ef4444; color: #fff; font-size: 10px; line-height: 16px;
+    text-align: center; font-weight: 700; box-sizing: border-box;
+  }
+  .vpscs-bell-panel {
+    position: absolute; top: 38px; right: -8px; z-index: 9000; width: 300px; max-height: 420px;
+    overflow: auto; padding: 6px; border-radius: 12px; border: 1px solid #2b3a31;
+    background: #121a16; box-shadow: 0 18px 48px rgba(0,0,0,.5); color: #edf5f0;
+  }
+  .vpscs-bell-item {
+    display: block; width: 100%; text-align: left; padding: 10px 12px; margin: 0;
+    border: 0; border-radius: 8px; background: transparent; color: #c9d8cd;
+    font-size: 13px; line-height: 1.5; cursor: pointer;
+  }
+  .vpscs-bell-item:hover { background: rgba(112,215,157,.12); }
+  .vpscs-bell-item.is-unread { color: #fff; font-weight: 600; }
+  .vpscs-bell-item .vpscs-bell-dot { display: inline-block; width: 6px; height: 6px; margin-right: 8px; border-radius: 50%; background: #ef4444; vertical-align: middle; }
+  .vpscs-bell-empty { padding: 18px 12px; text-align: center; color: #74877c; font-size: 13px; }
+  /* 公告内容弹窗 */
+  .vpscs-na-mask { position: fixed; inset: 0; z-index: 10000; display: none; align-items: center; justify-content: center; padding: 20px; background: rgba(0,0,0,.62); backdrop-filter: blur(3px); }
+  .vpscs-na-mask.is-open { display: flex; }
+  .vpscs-na-box { position: relative; width: min(520px, 100%); max-height: 80vh; display: flex; flex-direction: column; overflow: hidden; border-radius: 16px; border: 1px solid #2b3a31; background: #121a16; color: #edf5f0; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
+  .vpscs-na-head { padding: 20px 22px 8px; font-size: 17px; font-weight: 800; line-height: 1.5; }
+  .vpscs-na-body { padding: 6px 22px 16px; overflow: auto; font-size: 14px; line-height: 1.85; color: #c9d8cd; white-space: pre-wrap; word-break: break-word; }
+  .vpscs-na-foot { display: flex; justify-content: center; padding: 14px 22px 22px; }
+  .vpscs-na-ok { min-width: 130px; padding: 10px 24px; border: 0; border-radius: 9px; background: #2f9e68; color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .vpscs-na-ok:hover { background: #35b075; }
 </style>
 <script>
   (function () {
@@ -408,6 +447,254 @@
       window.setInterval(function () { load(); paint(); hideDashboardNoticeCarousel(); }, 900);
       var app = document.getElementById('app');
       if (app) new MutationObserver(function () { paint(); hideDashboardNoticeCarousel(); }).observe(app, { childList: true, subtree: true });
+    }
+
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+    else boot();
+  })();
+</script>
+<script>
+  // 用户端公告铃铛：右上角铃铛列出公告标题，点标题弹窗看内容；
+  // 管理员新发公告后，用户登录进入已登录页面时自动居中弹窗，底部「我知道了」。
+  (function () {
+    'use strict';
+    var READ_KEY = 'VUE_NAIVE_NOTICE_READ_IDS';
+    var LIST_KEY = 'VUE_NAIVE_NOTICE_SEEN_IDS';
+    var notices = [], bell = null, panel = null, modal = null, queue = [], popped = false;
+
+    function en() { return window.vpscsIsEn ? window.vpscsIsEn() : false; }
+    function T(zh, ee) { return window.vpscsT ? window.vpscsT(zh, ee) : (en() ? ee : zh); }
+    function titleOf(n) { return en() ? (n.title_en || n.title) : (n.title || n.title_en); }
+    function contentOf(n) { return en() ? (n.content_en || n.content) : (n.content || n.content_en); }
+
+    function token() {
+      var raw = '';
+      try {
+        for (var i = 0; i < localStorage.length; i += 1) {
+          var k = localStorage.key(i) || '';
+          if (k.toUpperCase() === 'VUE_NAIVE_ACCESS_TOKEN') { raw = localStorage.getItem(k) || ''; break; }
+        }
+      } catch (_) {}
+      if (!raw) raw = localStorage.getItem('access_token') || '';
+      var t = raw;
+      try {
+        var saved = JSON.parse(raw);
+        if (saved && typeof saved === 'object') {
+          if (saved.expire && Number(saved.expire) <= Date.now()) return '';
+          t = typeof saved.value === 'string' ? saved.value : '';
+        }
+      } catch (_) {}
+      return typeof t === 'string' ? t : '';
+    }
+
+    function readIds() { try { var a = JSON.parse(localStorage.getItem(READ_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; } }
+    function markRead(id) {
+      var a = readIds();
+      if (a.indexOf(id) < 0) a.push(id);
+      try { localStorage.setItem(READ_KEY, JSON.stringify(a)); } catch (_) {}
+    }
+    function isRead(id) { return readIds().indexOf(id) >= 0; }
+    function getSeen() { try { var a = JSON.parse(localStorage.getItem(LIST_KEY) || '[]'); return Array.isArray(a) ? a : []; } catch (_) { return []; } }
+    function setSeen(ids) { try { localStorage.setItem(LIST_KEY, JSON.stringify(ids)); } catch (_) {} }
+
+    function loadNotices() {
+      var t = token();
+      if (!t) return Promise.resolve([]);
+      return fetch('/api/v1/user/notice/fetch?current=1&pageSize=50', {
+        headers: { 'Accept': 'application/json', 'Authorization': t },
+        credentials: 'same-origin'
+      }).then(function (r) {
+        return r.json().catch(function () { return {}; }).then(function (j) {
+          if (!r.ok || (j && j.status === 'fail')) return [];
+          var d = j && j.data;
+          return (d && d.data) || (Array.isArray(d) ? d : []);
+        });
+      }).catch(function () { return []; });
+    }
+
+    function unreadCount() {
+      var n = 0;
+      for (var i = 0; i < notices.length; i += 1) if (!isRead(notices[i].id)) n += 1;
+      return n;
+    }
+
+    function updateBadge() {
+      if (!bell) return;
+      var badge = bell.querySelector('.vpscs-bell-badge');
+      if (!badge) return;
+      var n = unreadCount();
+      badge.textContent = n > 99 ? '99+' : String(n);
+      badge.style.display = n > 0 ? 'block' : 'none';
+    }
+
+    function buildBell() {
+      if (bell && document.body.contains(bell)) return;
+      var bar = document.querySelector('#app header > div[ml-auto]');
+      if (!bar) return;
+      bell = document.createElement('div');
+      bell.className = 'vpscs-bell-wrap';
+      bell.innerHTML =
+        '<button type="button" class="vpscs-bell-btn" aria-label="' + T('公告', 'Notices') + '">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+            '<path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M13.7 21a2 2 0 0 1-3.4 0"/>' +
+          '</svg>' +
+          '<span class="vpscs-bell-badge" style="display:none">0</span>' +
+        '</button>';
+      bar.insertBefore(bell, bar.firstChild);
+      bell.querySelector('.vpscs-bell-btn').addEventListener('click', function (event) {
+        event.stopPropagation();
+        togglePanel();
+      });
+      updateBadge();
+    }
+
+    function togglePanel() {
+      if (panel && panel.style.display !== 'none') { panel.style.display = 'none'; return; }
+      renderPanel();
+    }
+
+    function renderPanel() {
+      if (!bell) return;
+      if (!panel) {
+        panel = document.createElement('div');
+        panel.className = 'vpscs-bell-panel';
+        bell.appendChild(panel);
+        panel.addEventListener('click', function (event) { event.stopPropagation(); });
+      }
+      panel.style.display = 'block';
+      panel.innerHTML = '';
+      if (!notices.length) {
+        var empty = document.createElement('div');
+        empty.className = 'vpscs-bell-empty';
+        empty.textContent = T('暂无公告', 'No notices');
+        panel.appendChild(empty);
+        return;
+      }
+      notices.forEach(function (n) {
+        var item = document.createElement('button');
+        item.type = 'button';
+        item.className = 'vpscs-bell-item' + (isRead(n.id) ? '' : ' is-unread');
+        if (!isRead(n.id)) {
+          var dot = document.createElement('span');
+          dot.className = 'vpscs-bell-dot';
+          item.appendChild(dot);
+        }
+        item.appendChild(document.createTextNode(titleOf(n) || T('公告', 'Notice')));
+        item.addEventListener('click', function () {
+          if (panel) panel.style.display = 'none';
+          markRead(n.id);
+          updateBadge();
+          openModal(titleOf(n), contentOf(n));
+        });
+        panel.appendChild(item);
+      });
+    }
+
+    function buildModal() {
+      if (modal && document.body.contains(modal)) return modal;
+      modal = document.createElement('div');
+      modal.className = 'vpscs-na-mask';
+      modal.innerHTML =
+        '<div class="vpscs-na-box" role="dialog" aria-modal="true">' +
+          '<div class="vpscs-na-head"></div>' +
+          '<div class="vpscs-na-body"></div>' +
+          '<div class="vpscs-na-foot"><button type="button" class="vpscs-na-ok"></button></div>' +
+        '</div>';
+      document.body.appendChild(modal);
+      modal.addEventListener('click', function (event) { if (event.target === modal) closeModal(); });
+      modal.querySelector('.vpscs-na-ok').addEventListener('click', function () {
+        closeModal();
+        window.setTimeout(showNextQueued, 120);
+      });
+      document.addEventListener('keydown', function (event) {
+        if (event.key === 'Escape' && modal && modal.classList.contains('is-open')) closeModal();
+      });
+      return modal;
+    }
+
+    function openModal(title, content) {
+      var m = buildModal();
+      m.querySelector('.vpscs-na-head').textContent = title || T('公告', 'Notice');
+      m.querySelector('.vpscs-na-body').textContent = content || '';
+      m.querySelector('.vpscs-na-ok').textContent = T('我知道了', 'Got it');
+      m.classList.add('is-open');
+      document.body.classList.add('vpscs-modal-open');
+    }
+
+    function closeModal() {
+      if (!modal) return;
+      modal.classList.remove('is-open');
+      document.body.classList.remove('vpscs-modal-open');
+    }
+
+    function showNextQueued() {
+      if (modal && modal.classList.contains('is-open')) return;
+      while (queue.length) {
+        var n = queue.shift();
+        if (isRead(n.id)) continue;
+        markRead(n.id);
+        updateBadge();
+        openModal(titleOf(n), contentOf(n));
+        return;
+      }
+    }
+
+    // 关闭 SPA 原生公告弹窗（带 markdown-body 的 n-modal），避免与新弹窗重复。
+    function suppressNativeModal() {
+      var mods = document.querySelectorAll('.n-modal');
+      Array.prototype.forEach.call(mods, function (m) {
+        if (!m.querySelector('.markdown-body')) return;
+        var btn = m.querySelector('.n-dialog__close, .n-modal__close, [class*="modal__close"]');
+        if (btn) btn.click();
+        else m.style.display = 'none';
+      });
+    }
+
+    function loggedIn() {
+      var route = document.body.getAttribute('data-xg-route') || '';
+      return !!token() && route && route !== '/login';
+    }
+
+    function onNotices(list) {
+      notices = list || [];
+      if (!loggedIn()) return;
+      buildBell();
+      updateBadge();
+      var ids = notices.map(function (n) { return n.id; });
+      var seen = getSeen();
+      var fresh = notices.filter(function (n) { return seen.indexOf(n.id) < 0; });
+      // 首次加载：所有未读公告排队弹窗（点「我知道了」后接着弹下一条）。
+      if (!popped) {
+        popped = true;
+        fresh.forEach(function (n) { queue.push(n); });
+        setSeen(ids);
+        if (queue.length) window.setTimeout(showNextQueued, 700);
+      } else if (fresh.length) {
+        // 运行中管理员新发公告：加入队列弹窗。
+        fresh.forEach(function (n) { queue.push(n); });
+        setSeen(ids);
+        showNextQueued();
+      }
+    }
+
+    function tick() {
+      if (loggedIn()) {
+        buildBell();
+        suppressNativeModal();
+      } else if (panel) {
+        panel.style.display = 'none';
+      }
+      loadNotices().then(onNotices);
+    }
+
+    function boot() {
+      tick();
+      window.setInterval(tick, 2000);
+      document.addEventListener('click', function () { if (panel && panel.style.display !== 'none') panel.style.display = 'none'; });
+      window.addEventListener('hashchange', function () {
+        if (panel) panel.style.display = 'none';
+        popped = false; // 重新进入页面时允许再次检查新公告
+      });
     }
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });

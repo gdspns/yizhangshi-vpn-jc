@@ -11,7 +11,8 @@ class NoticeController extends Controller
     public function fetch(Request $request)
     {
         $current = $request->input('current') ? $request->input('current') : 1;
-        $pageSize = 5;
+        $pageSize = (int) $request->input('pageSize', 5);
+        $pageSize = max(1, min(100, $pageSize));
         $model = Notice::orderBy('sort', 'ASC')
             ->orderBy('id', 'DESC')
             ->where('show', true);
