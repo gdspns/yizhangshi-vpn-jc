@@ -267,6 +267,8 @@
   body[data-xg-route="/login"] #app .max-w-md > .vpscs-login-notice + .vpscs-login-notice { margin-top: -8px; }
   body[data-xg-route="/login"] #app .vpscs-login-notice h3 { margin: 0 0 6px; font-size: 13px; font-weight: 700; color: #7fe0a5; }
   body[data-xg-route="/login"] #app .vpscs-login-notice p { margin: 0; white-space: pre-wrap; word-break: break-word; color: #b9c9be; }
+  /* 仪表盘不展示主题自带的公告轮播（公告只在登录页公告框展示） */
+  #app .n-card.w-full.cursor-pointer.overflow-hidden.rounded-md.text-white:has(.n-carousel) { display: none !important; }
 </style>
 <script>
   (function () {
@@ -391,11 +393,21 @@
       });
     }
 
+    // 仪表盘主题自带的公告轮播卡片（橙色「公告」标签）不展示：公告只在登录页公告框显示。
+    // 该卡片由 SPA 渲染，用 data-v 属性 + 结构组合精确定位，避免误伤其他 n-card。
+    function hideDashboardNoticeCarousel() {
+      var cards = document.querySelectorAll('#app .n-card.w-full.cursor-pointer.overflow-hidden.rounded-md.text-white');
+      Array.prototype.forEach.call(cards, function (card) {
+        if (!card.querySelector('.n-carousel')) return;
+        card.style.setProperty('display', 'none', 'important');
+      });
+    }
+
     function boot() {
       load();
-      window.setInterval(function () { load(); paint(); }, 900);
+      window.setInterval(function () { load(); paint(); hideDashboardNoticeCarousel(); }, 900);
       var app = document.getElementById('app');
-      if (app) new MutationObserver(function () { paint(); }).observe(app, { childList: true, subtree: true });
+      if (app) new MutationObserver(function () { paint(); hideDashboardNoticeCarousel(); }).observe(app, { childList: true, subtree: true });
     }
 
     if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
