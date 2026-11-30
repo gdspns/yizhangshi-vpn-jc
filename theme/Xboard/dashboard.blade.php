@@ -252,6 +252,15 @@
   /* 语言菜单：只留简体中文/English，CSS 在首次绘制前隐藏其余项，避免展开瞬间闪现 */
   .n-base-select-menu[data-vpscs-lang-menu] .n-base-select-menu-option-wrapper > .n-base-select-option:nth-child(n+2):not(:nth-child(3)) { display: none !important; }
   .n-base-select-menu[data-vpscs-lang-menu] { --n-height: calc(var(--n-option-height) * 2) !important; }
+  /* 登录页标题/副标题：SPA 路由切换后仍保持亮色，避免在深绿背景上变暗看不清 */
+  body[data-xg-route="/login"] #app .text-4xl,
+  body[data-xg-route="/login"] #app .max-w-md h1,
+  body[data-xg-route="/login"] #app .max-w-md h2 { color: #edf5f0 !important; }
+  /* 登录卡片底部「注册/忘记密码/语言」栏：--n-color-embedded 变量在 SPA 切换后会残留浅色，固定为深色 */
+  body[data-xg-route="/login"] #app .max-w-md [class*="bg-[--n-color-embedded]"] {
+    background: #121916 !important;
+    color: #b9c9be !important;
+  }
   /* 登录页公告框：有公告才由脚本插入，无公告时页面不出现该区域。 */
   body[data-xg-route="/login"] #app .max-w-md > .vpscs-login-notice {
     margin: 0 20px 18px;
@@ -303,12 +312,44 @@
   .vpscs-na-mask { position: fixed; inset: 0; z-index: 10000; display: none; align-items: center; justify-content: center; padding: 20px; background: rgba(0,0,0,.62); backdrop-filter: blur(3px); }
   .vpscs-na-mask.is-open { display: flex; }
   .vpscs-na-box { position: relative; width: min(520px, 100%); max-height: 80vh; display: flex; flex-direction: column; overflow: hidden; border-radius: 16px; border: 1px solid #2b3a31; background: #121a16; color: #edf5f0; box-shadow: 0 30px 80px rgba(0,0,0,.6); }
-  .vpscs-na-head { padding: 20px 22px 8px; font-size: 17px; font-weight: 800; line-height: 1.5; }
+  .vpscs-na-head { padding: 20px 48px 8px 22px; font-size: 17px; font-weight: 800; line-height: 1.5; }
   .vpscs-na-body { padding: 6px 22px 16px; overflow: auto; font-size: 14px; line-height: 1.85; color: #c9d8cd; white-space: pre-wrap; word-break: break-word; }
-  .vpscs-na-foot { display: flex; justify-content: center; padding: 14px 22px 22px; }
-  .vpscs-na-ok { min-width: 130px; padding: 10px 24px; border: 0; border-radius: 9px; background: #2f9e68; color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .vpscs-na-close {
+    position: absolute; top: 10px; right: 12px; width: 32px; height: 32px; padding: 0;
+    border: 0; border-radius: 8px; background: transparent; color: #9fb0a5;
+    font-size: 22px; line-height: 32px; text-align: center; cursor: pointer;
+  }
+  .vpscs-na-close:hover { background: rgba(255,255,255,.09); color: #fff; }
+  .vpscs-na-foot { display: flex; justify-content: center; gap: 12px; padding: 14px 22px 22px; }
+  .vpscs-na-ok { min-width: 120px; padding: 10px 24px; border: 0; border-radius: 9px; background: #2f9e68; color: #fff; font-size: 14px; font-weight: 700; cursor: pointer; }
   .vpscs-na-ok:hover { background: #35b075; }
+  .vpscs-na-next { min-width: 120px; padding: 10px 24px; border: 1px solid #3aa771; border-radius: 9px; background: transparent; color: #7fe0a5; font-size: 14px; font-weight: 700; cursor: pointer; }
+  .vpscs-na-next:hover { background: rgba(47,158,104,.16); }
+  /* 登录页输入框：防止浏览器自动填充(autofill)浅色底覆盖深色主题造成曝光 */
+  #app input:-webkit-autofill,
+  #app input:-webkit-autofill:focus,
+  #app input:-webkit-autofill:hover,
+  #app input:-webkit-autofill:active {
+    -webkit-text-fill-color: #edf5f0 !important;
+    -webkit-box-shadow: 0 0 0 1000px #0f1713 inset !important;
+    box-shadow: 0 0 0 1000px #0f1713 inset !important;
+    caret-color: #edf5f0;
+  }
 </style>
+<script>
+  // 用户端固定深色风格：SPA 在路由切换/主题切换时会移除 html.dark，
+  // 使下方所有 html.dark 前缀样式（背景、标题、输入框）失效造成曝光。
+  // 这里用 MutationObserver 保证 dark class 始终存在。
+  (function () {
+    var html = document.documentElement;
+    function keepDark() { if (!html.classList.contains('dark')) html.classList.add('dark'); }
+    keepDark();
+    try {
+      new MutationObserver(keepDark).observe(html, { attributes: true, attributeFilter: ['class'] });
+    } catch (_) {}
+    window.setInterval(keepDark, 500);
+  })();
+</script>
 <script>
   (function () {
     var siteName = @json($title);
@@ -596,15 +637,26 @@
       modal.className = 'vpscs-na-mask';
       modal.innerHTML =
         '<div class="vpscs-na-box" role="dialog" aria-modal="true">' +
+          '<button type="button" class="vpscs-na-close" aria-label="' + T('关闭', 'Close') + '">&times;</button>' +
           '<div class="vpscs-na-head"></div>' +
           '<div class="vpscs-na-body"></div>' +
-          '<div class="vpscs-na-foot"><button type="button" class="vpscs-na-ok"></button></div>' +
+          '<div class="vpscs-na-foot">' +
+            '<button type="button" class="vpscs-na-next"></button>' +
+            '<button type="button" class="vpscs-na-ok"></button>' +
+          '</div>' +
         '</div>';
       document.body.appendChild(modal);
       modal.addEventListener('click', function (event) { if (event.target === modal) closeModal(); });
       modal.querySelector('.vpscs-na-ok').addEventListener('click', function () {
+        queue.length = 0;
         closeModal();
-        window.setTimeout(showNextQueued, 120);
+      });
+      modal.querySelector('.vpscs-na-close').addEventListener('click', function () {
+        queue.length = 0;
+        closeModal();
+      });
+      modal.querySelector('.vpscs-na-next').addEventListener('click', function () {
+        showNextInModal();
       });
       document.addEventListener('keydown', function (event) {
         if (event.key === 'Escape' && modal && modal.classList.contains('is-open')) closeModal();
@@ -612,11 +664,14 @@
       return modal;
     }
 
-    function openModal(title, content) {
+    function openModal(title, content, hasNext) {
       var m = buildModal();
       m.querySelector('.vpscs-na-head').textContent = title || T('公告', 'Notice');
       m.querySelector('.vpscs-na-body').textContent = content || '';
       m.querySelector('.vpscs-na-ok').textContent = T('我知道了', 'Got it');
+      var nextBtn = m.querySelector('.vpscs-na-next');
+      nextBtn.textContent = T('下一条', 'Next');
+      nextBtn.style.display = hasNext ? '' : 'none';
       m.classList.add('is-open');
       document.body.classList.add('vpscs-modal-open');
     }
@@ -627,16 +682,26 @@
       document.body.classList.remove('vpscs-modal-open');
     }
 
-    function showNextQueued() {
-      if (modal && modal.classList.contains('is-open')) return;
+    function updateNextButton() {
+      if (!modal) return;
+      var btn = modal.querySelector('.vpscs-na-next');
+      if (!btn) return;
+      var hasMore = queue.some(function (n) { return !isRead(n.id); });
+      btn.style.display = hasMore ? '' : 'none';
+      btn.textContent = T('下一条', 'Next');
+    }
+
+    // 在当前弹窗内切换到下一条公告，不关闭弹窗；没有更多则关闭。
+    function showNextInModal() {
       while (queue.length) {
         var n = queue.shift();
         if (isRead(n.id)) continue;
         markRead(n.id);
         updateBadge();
-        openModal(titleOf(n), contentOf(n));
+        openModal(titleOf(n), contentOf(n), queue.length > 0);
         return;
       }
+      closeModal();
     }
 
     // 关闭 SPA 原生公告弹窗（带 markdown-body 的 n-modal），避免与新弹窗重复。
@@ -663,17 +728,18 @@
       var ids = notices.map(function (n) { return n.id; });
       var seen = getSeen();
       var fresh = notices.filter(function (n) { return seen.indexOf(n.id) < 0; });
-      // 首次加载：所有未读公告排队弹窗（点「我知道了」后接着弹下一条）。
+      // 首次加载：未读公告进队列，在当前弹窗里用「下一条」依次看完。
       if (!popped) {
         popped = true;
         fresh.forEach(function (n) { queue.push(n); });
         setSeen(ids);
-        if (queue.length) window.setTimeout(showNextQueued, 700);
+        if (queue.length) window.setTimeout(showNextInModal, 700);
       } else if (fresh.length) {
-        // 运行中管理员新发公告：加入队列弹窗。
+        // 运行中管理员新发公告：若弹窗已开则并入队列，否则新开弹窗。
         fresh.forEach(function (n) { queue.push(n); });
         setSeen(ids);
-        showNextQueued();
+        if (modal && modal.classList.contains('is-open')) updateNextButton();
+        else showNextInModal();
       }
     }
 
