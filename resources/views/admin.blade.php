@@ -469,10 +469,17 @@
         var text = dialog.textContent || '';
         var m = text.match(/(?:用户)?\s*ID\s*[:：]?\s*(\d{1,10})/i);
         if (m) return m[1];
+        // 编辑表单右侧抽屉不显示用户 ID，用表单里的邮箱/UUID 反查列表缓存。
         var email = '';
-        var em = text.match(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/);
-        if (em) email = em[0];
-        var uuid = (text.match(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i) || [])[0] || '';
+        var uuid = '';
+        var inputs = dialog.querySelectorAll('input,textarea');
+        for (var i = 0; i < inputs.length; i++) {
+          var value = inputs[i].value || '';
+          if (!email && /^[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}$/.test(value)) email = value;
+          if (!uuid && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)) uuid = value;
+        }
+        if (!email) email = ((text.match(/[\w.+-]+@[\w.-]+\.[A-Za-z]{2,}/) || [])[0] || '');
+        if (!uuid) uuid = ((text.match(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i) || [])[0] || '');
         for (var id in permUsers) {
           var entry = permUsers[id];
           if (!entry) continue;
@@ -541,6 +548,14 @@
         document.querySelectorAll('[role="dialog"]').forEach(function (dialog) {
           var box = buildPanel(dialog);
           if (!box) return;
+          // 弹窗内容可能是异步渲染的：面板创建时还读不到用户 ID，这里持续补认。
+          if (!box.dataset.vpscsUserId) {
+            var detected = detectUserId(dialog);
+            if (detected) {
+              box.dataset.vpscsUserId = detected;
+              box.dataset.vpscsDetailVersion = '';
+            }
+          }
           // 详情接口晚于面板返回时重新回填；用户正在改勾选时不覆盖草稿。
           var version = String(window.vpscsAdminPermsDetailVersion || 0);
           if (box.dataset.vpscsDirty !== '1' && box.dataset.vpscsDetailVersion !== version) {
