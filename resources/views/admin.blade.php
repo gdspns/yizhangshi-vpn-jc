@@ -1628,7 +1628,10 @@
 
     function paint() {
       var host = loginCard();
-      if (!host) return;
+      if (!host) {
+        Array.prototype.forEach.call(document.querySelectorAll('#root .vpscs-admin-login-notice'), function (node) { node.remove(); });
+        return;
+      }
       var en = isEnglish();
       var existing = host.querySelectorAll('.vpscs-admin-login-notice');
       var wanted = notices.filter(function (item) {

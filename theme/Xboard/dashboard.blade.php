@@ -355,7 +355,12 @@
 
     function paint() {
       var card = loginCard();
-      if (!card) return;
+      if (!card) {
+        // SPA 切到仪表盘/套餐等页面时，登录卡片里的公告节点必须一并清掉，
+        // 否则 Vue 复用 DOM 会让公告框残留到仪表盘。
+        Array.prototype.forEach.call(document.querySelectorAll('#app .vpscs-login-notice'), function (node) { node.remove(); });
+        return;
+      }
       var en = isEnglish();
       var existing = card.querySelectorAll(':scope > .vpscs-login-notice');
       var wanted = notices.filter(function (item) {
