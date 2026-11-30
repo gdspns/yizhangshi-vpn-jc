@@ -1420,7 +1420,8 @@
       // ---- 工单邮件通知 ----
       // 工单管理页顶部插一张卡片：填收件邮箱，用户提交新工单就发邮件提醒。
       // 发信走站点自己的 SMTP（系统设置 → 邮件），不用另建邮箱。
-      var ticketNotify = { loaded: false, loading: false, emails: [], smtpReady: false, from: '' };
+      // draft：管理员正在输入但还没保存的内容，面板被后台重渲染时也别丢。
+      var ticketNotify = { loaded: false, loading: false, emails: [], smtpReady: false, from: '', draft: null };
 
       function ticketEndpoint(path) {
         var secure = (window.settings && window.settings.secure_path) || '';
@@ -1472,24 +1473,33 @@
         var panel = document.getElementById('vpscs-ticket-notify');
         if (!panel) return;
         var badge = panel.querySelector('.vpscs-tn-badge');
-        if (!ticketNotify.smtpReady) {
-          badge.textContent = '未配置发信';
+        var saved = ticketNotify.emails.length ? '已保存收件邮箱：' + ticketNotify.emails.join('、') : '尚未保存收件邮箱。';
+        if (ticketNotify.emails.length && !ticketNotify.smtpReady) {
+          badge.textContent = '已填邮箱 · 发信未配置';
           badge.className = 'vpscs-tn-badge is-warn';
-          ticketNotifyStatus('发信走「系统设置 → 邮件」里的 SMTP 配置，请先在那里填好并保存。', 'warn');
+          ticketNotifyStatus(saved + ' 发信走「系统设置 → 邮件」里的 SMTP 配置，请先在那里填好并保存。', 'warn');
         } else if (ticketNotify.emails.length) {
           badge.textContent = '已开启 · ' + ticketNotify.emails.length + ' 个邮箱';
           badge.className = 'vpscs-tn-badge is-ok';
           ticketNotifyStatus('新工单会立即发到：' + ticketNotify.emails.join('、') + (ticketNotify.from ? '（发件人 ' + ticketNotify.from + '）' : ''), 'ok');
+        } else if (!ticketNotify.smtpReady) {
+          badge.textContent = '待配置';
+          badge.className = 'vpscs-tn-badge is-warn';
+          ticketNotifyStatus(saved + ' 填一个邮箱保存后即开启通知；发信走「系统设置 → 邮件」里的 SMTP 配置。', 'warn');
         } else {
           badge.textContent = '待填邮箱';
           badge.className = 'vpscs-tn-badge';
-          ticketNotifyStatus('填一个邮箱保存后即开启通知。', '');
+          ticketNotifyStatus(saved + ' 填一个邮箱保存后即开启通知。', '');
         }
       }
 
+      // 输入框始终以「未保存的草稿 > 已保存的邮箱」回填。
+      // 后台表格refresh 时 React 会重建面板，这里保证重建后也能看到已填的邮箱。
       function fillTicketNotifyForm(panel) {
-        var emails = panel.querySelector('.vpscs-tn-input');
-        if (emails && document.activeElement !== emails) emails.value = ticketNotify.emails.join(', ');
+        var input = panel && panel.querySelector('.vpscs-tn-input');
+        if (!input || document.activeElement === input) return;
+        var value = ticketNotify.draft !== null ? ticketNotify.draft : ticketNotify.emails.join(', ');
+        if (input.value !== value) input.value = value;
       }
 
       function buildTicketNotifyPanel(table) {
@@ -1503,6 +1513,11 @@
           + '<button type="button" class="vpscs-tn-btn" data-act="test">发送测试邮件</button></div>'
           + '<p class="vpscs-tn-status"></p>';
 
+        panel.addEventListener('input', function (event) {
+          if (event.target && event.target.classList.contains('vpscs-tn-input')) {
+            ticketNotify.draft = event.target.value;
+          }
+        });
         panel.addEventListener('click', function (event) {
           var button = event.target.closest('[data-act]');
           if (!button) return;
@@ -1515,6 +1530,8 @@
               ticketNotify.emails = (data && data.emails) || [];
               ticketNotify.smtpReady = !!(data && data.smtp_ready);
               ticketNotify.from = (data && data.from) || '';
+              ticketNotify.draft = null;
+              fillTicketNotifyForm(panel);
               paintTicketNotifyState();
               ticketNotifyStatus('已保存。', 'ok');
             }).catch(function (error) {
@@ -1562,6 +1579,8 @@
         } else {
           table.parentNode.insertBefore(panel, table);
         }
+        fillTicketNotifyForm(panel);
+        paintTicketNotifyState();
         return panel;
       }
 
@@ -1569,7 +1588,11 @@
         var table = ticketTable();
         var panel = document.getElementById('vpscs-ticket-notify');
         if (!table) { if (panel) panel.remove(); return; }
-        if (!panel) panel = buildTicketNotifyPanel(table);
+        var rebuilt = !panel;
+        if (rebuilt) panel = buildTicketNotifyPanel(table);
+        // 每次都回填：即使配置已加载过，面板被重建也要重新显示已保存的邮箱。
+        fillTicketNotifyForm(panel);
+        if (rebuilt && ticketNotify.loaded) paintTicketNotifyState();
         if (ticketNotify.loaded || ticketNotify.loading) return;
         ticketNotify.loading = true;
         ticketRequest('GET', '/ticket/notify').then(function (data) {
