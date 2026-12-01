@@ -192,6 +192,20 @@
   .vpscs-period-row > div:first-child { min-width: 0; font-size: 12px !important; white-space: nowrap !important; overflow: hidden; text-overflow: ellipsis; }
   .vpscs-period-row > div:last-child { min-width: 0; font-size: 14px !important; white-space: nowrap !important; flex-shrink: 0; }
   @media (max-width: 680px) { .vpscs-period-top .n-card__content { grid-template-columns: 1fr; } }
+  /* 着陆页「客户端下载」区块：只在后台填了下载地址时显示对应系统 */
+  .vl-dl-card { padding: 34px; border: 1px solid #2b3a32; border-radius: 22px; background: radial-gradient(circle at 88% 12%, #16301f 0, transparent 46%), #121916; }
+  .vl-dl-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 22px; }
+  .vl-dl-head .vl-h2 { margin: 0 0 8px; }
+  .vl-dl-head .vl-sub { margin: 0; max-width: none; text-align: left; }
+  .vl-dl-ver { flex: 0 0 auto; padding: 7px 13px; border: 1px solid #2b6b45; border-radius: 999px; color: #9ce4bb; background: #12281c; font-size: 13px; font-weight: 750; letter-spacing: .02em; }
+  .vl-dl-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+  .vl-dl-item { display: flex; align-items: center; gap: 14px; padding: 16px 18px; border: 1px solid #2b3a32; border-radius: 16px; background: #0f1613; }
+  .vl-dl-ico { flex: 0 0 44px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; color: #9ce4bb; background: #19301f; font-size: 21px; }
+  .vl-dl-meta { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+  .vl-dl-name { font-size: 16px; font-weight: 800; color: #edf5f0; }
+  .vl-dl-note { color: #90a498; font-size: 13px; line-height: 1.5; }
+  .vl-dl-btn { flex: 0 0 auto; min-height: 42px; padding: 0 20px; display: inline-flex; align-items: center; justify-content: center; border-radius: 10px; color: #06100a; background: #4fbd80; font-weight: 800; text-decoration: none; white-space: nowrap; transition: background .18s ease, transform .18s ease; }
+  .vl-dl-btn:hover { background: #69d297; transform: translateY(-1px); }
   @media (max-width: 820px) {
     .vl-hero-in { grid-template-columns: 1fr; text-align: center; }
     .vl-lead { margin-inline: auto; }
@@ -204,6 +218,9 @@
     .vl-final { padding: 38px 22px; }
     .vl-foot-in { grid-template-columns: 1fr; text-align: center; }
     .vl-foot-in > :last-child { justify-self: center; }
+    .vl-dl-card { padding: 22px; }
+    .vl-dl-item { flex-wrap: wrap; }
+    .vl-dl-btn { width: 100%; }
   }
 
   /* 用户端整体换成着陆页同款深绿风格（#0b100e + 绿色光晕） */
@@ -783,6 +800,13 @@
         <div><p class="vl-eyebrow"><span class="vl-dot"></span>稳定、安全、简单易用</p><h1 class="vl-title">{{ $title }}</h1><p class="vl-lead">让复杂的线路配置留在后台，为您提供清晰的套餐选择与便捷的全平台连接体验。</p><p class="vl-cta" data-landing-auth><a class="vl-btn vl-enter-app" href="#/register">立即注册</a><a class="vl-btn vl-btn-soft vl-enter-app" href="#/login">登录</a></p><p class="vl-platforms">支持 iPhone、安卓、Mac 与 Windows</p></div>
         <div class="vl-phone"><p class="vl-phone-top"><span class="vl-mark"></span>{{ $title }}</p><div class="vl-mini-card"><p class="vl-mini-label">我的套餐</p><p class="vl-mini-plan">高速稳定 · 多平台通用</p><p class="vl-bar"><span></span></p><p>本期流量使用情况</p><p class="vl-mini-button">复制订阅链接</p></div></div>
       </div></section>
+      <section class="vl-section vl-dl-section" id="vl-download" hidden><div class="vl-wrap"><div class="vl-dl-card">
+        <div class="vl-dl-head">
+          <div><h2 class="vl-h2">下载客户端</h2><p class="vl-sub">安装客户端后复制订阅链接即可使用；后台填写了对应系统的下载地址才会显示。</p></div>
+          <span class="vl-dl-ver" id="vl-dl-ver" hidden></span>
+        </div>
+        <ul class="vl-dl-list" id="vl-dl-list"></ul>
+      </div></div></section>
       <section class="vl-section"><div class="vl-wrap"><h2 class="vl-h2 vl-center">为速度与稳定而做</h2><p class="vl-sub vl-center">简单选择套餐，登录后即可获取订阅并开始使用。</p><ul class="vl-features">
         <li class="vl-feature"><span class="vl-feature-icon">⚡</span><h3>高速稳定</h3><p>多线路智能调度，满足日常浏览、视频与工作需求。</p></li>
         <li class="vl-feature"><span class="vl-feature-icon">⌁</span><h3>一键添加</h3><p>复制订阅链接，在客户端添加一次，后续打开即可连接。</p></li>
@@ -936,7 +960,9 @@
         '注册账号、选择套餐，几分钟即可完成配置。': 'Create an account, choose a plan and you are ready in minutes.',
         '已有账号，去登录': 'Already have an account? Sign in',
         '该分类暂无在售套餐': 'No plans available in this category',
-        '套餐加载失败，请稍后刷新': 'Failed to load plans, please refresh later'
+        '套餐加载失败，请稍后刷新': 'Failed to load plans, please refresh later',
+        '下载客户端': 'Download the client',
+        '安装客户端后复制订阅链接即可使用；后台填写了对应系统的下载地址才会显示。': 'Install the client and add your subscription link. A platform only shows up after its download link is filled in the admin panel.'
       };
       function translateLanding() {
         var en = window.vpscsIsEn();
@@ -971,6 +997,9 @@
           translateLanding();
           renderRegions();
           renderPlans();
+          renderLandingDownloads();
+          var subHost = document.querySelector('.vpscs-subscription-host');
+          if (subHost) paintSubscriptionDownloads(subHost);
         });
         translateLanding();
       })();
@@ -993,6 +1022,53 @@
         }).join('');
       }
       renderRegions();
+
+      // ---- 客户端下载：地址与版本号全部读后台「软件管理 → 版本更新」 ----
+      // 只渲染后台填了地址的系统，没填就不显示，避免出现点了没反应的死按钮。
+      var clientDownloads = null;
+      var clientDownloadsWaiters = [];
+      function buildClientPlatforms() {
+        var cfg = clientDownloads || {};
+        var list = [];
+        if (cfg.windows_download_url) list.push({ key: 'windows', name: 'Windows', icon: '⊞', note: T('Windows 10 / 11 · x64', 'Windows 10 / 11 · x64'), url: cfg.windows_download_url });
+        if (cfg.macos_download_url) list.push({ key: 'macos', name: 'macOS', icon: '⌘', note: T('Intel 与 Apple 芯片', 'Intel & Apple silicon'), url: cfg.macos_download_url });
+        if (cfg.android_download_url) list.push({ key: 'android', name: 'Android', icon: '▤', note: T('Android 8.0 及以上', 'Android 8.0+'), url: cfg.android_download_url });
+        return list;
+      }
+      function clientVersion() {
+        return String((clientDownloads && clientDownloads.latest_version) || '').replace(/^v/i, '').trim();
+      }
+      function ensureClientDownloads(callback) {
+        if (clientDownloads) { if (callback) callback(); return; }
+        if (callback) clientDownloadsWaiters.push(callback);
+        if (ensureClientDownloads.busy) return;
+        ensureClientDownloads.busy = true;
+        nativeFetch('/api/v1/guest/software/config', { credentials: 'same-origin', cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (payload) {
+          clientDownloads = (payload && payload.data) || {};
+        }).catch(function () { clientDownloads = {}; }).finally(function () {
+          ensureClientDownloads.busy = false;
+          var waiters = clientDownloadsWaiters.slice();
+          clientDownloadsWaiters = [];
+          waiters.forEach(function (fn) { try { fn(); } catch (_) {} });
+        });
+      }
+      function renderLandingDownloads() {
+        var section = document.getElementById('vl-download');
+        var list = document.getElementById('vl-dl-list');
+        var badge = document.getElementById('vl-dl-ver');
+        if (!section || !list) return;
+        var items = buildClientPlatforms();
+        if (!items.length) { section.hidden = true; list.innerHTML = ''; return; }
+        section.hidden = false;
+        var version = clientVersion();
+        if (badge) { badge.hidden = !version; badge.textContent = version ? T('最新版本 v', 'Latest v') + version : ''; }
+        list.innerHTML = items.map(function (item) {
+          return '<li class="vl-dl-item"><span class="vl-dl-ico">' + item.icon + '</span>'
+            + '<div class="vl-dl-meta"><span class="vl-dl-name">' + escapeHtml(item.name) + '</span><span class="vl-dl-note">' + escapeHtml(item.note) + '</span></div>'
+            + '<a class="vl-dl-btn" href="' + escapeHtml(item.url) + '" target="_blank" rel="noopener">' + T('下载', 'Download') + '</a></li>';
+        }).join('');
+      }
+      ensureClientDownloads(renderLandingDownloads);
 
       // 商品卡的唯一模板：着陆页与用户中心共用同一份，字段/排版不会再分叉。
       function planBenefits(content) {
@@ -1345,6 +1421,32 @@
         return { key: 'onetime', label: T('一次性套餐', 'One-time') };
       }
 
+      // 「我的订阅」卡片下方的客户端下载：只显示后台填了下载地址的系统。
+      function paintSubscriptionDownloads(host) {
+        if (!host) return;
+        var existing = host.querySelector('.vpscs-download-block');
+        var items = buildClientPlatforms();
+        if (!items.length) {
+          if (existing) existing.remove();
+          // 配置还没拿到时再拉一次；拿到空配置后就不再重试，避免无限循环。
+          if (!clientDownloads) ensureClientDownloads(function () { if (host.isConnected) paintSubscriptionDownloads(host); });
+          return;
+        }
+        var version = clientVersion();
+        var block = existing || document.createElement('div');
+        block.className = 'vpscs-download-block';
+        block.innerHTML = '<div class="vpscs-download-head"><span>' + T('客户端下载', 'Client download')
+          + (version ? '<em>v' + escapeHtml(version) + '</em>' : '') + '</span>'
+          + '<small>' + T('安装客户端后复制上方订阅链接即可连接', 'Install the client and paste the subscription link above') + '</small></div>'
+          + '<div class="vpscs-download-actions">' + items.map(function (item) {
+            return '<a class="vpscs-download-btn is-' + item.key + '" href="' + escapeHtml(item.url) + '" target="_blank" rel="noopener">'
+              + '<span class="vpscs-download-ico">' + item.icon + '</span>'
+              + '<span><b>' + escapeHtml(item.name) + '</b><small>' + escapeHtml(item.note) + '</small></span>'
+              + '<span class="vpscs-download-cta">' + T('下载', 'Download') + '</span></a>';
+          }).join('') + '</div>';
+        if (!existing) host.appendChild(block);
+      }
+
       function paintSubscriptionList(content, items) {
         subscriptionHost = content;
         content.classList.add('vpscs-subscription-host');
@@ -1354,6 +1456,7 @@
           blank.innerHTML = '<span>' + T('当前没有有效订阅', 'No active subscription') + '</span><button type="button">' + T('购买订阅', 'Buy a plan') + '</button>';
           blank.querySelector('button').addEventListener('click', function () { clearRenew(); location.hash = '#/plan'; });
           content.replaceChildren(blank);
+          paintSubscriptionDownloads(content);
           return;
         }
         var list = document.createElement('div'); list.id = 'vpscs-subscription-list'; list.className = 'vpscs-subscription-list';
@@ -1376,6 +1479,7 @@
             + '</section>';
         }).join('');
         content.replaceChildren(list);
+        paintSubscriptionDownloads(content);
         list.addEventListener('click', function (event) {
           var renew = event.target.closest('[data-renew]');
           var copy = event.target.closest('[data-copy]');

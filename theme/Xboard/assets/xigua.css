@@ -235,7 +235,26 @@ body[data-xg-route="/plan"] #app .card-container > .card-item:nth-child(3n) > .n
 .vpscs-subscription-loading { min-height:220px; display:flex; align-items:center; justify-content:center; gap:14px; border:1px dashed #39443e; border-radius:18px; color:#9fb0a6; background:#151b18; }
 .vpscs-subscription-loading.is-error { color:#f0a5a5; }
 .vpscs-subscription-loading button { min-height:38px; padding:0 14px; border:1px solid #4a5c52; border-radius:9px; color:#edf5f0; background:#25332b; cursor:pointer; }
-.vpscs-subscription-host > :not(#vpscs-subscription-list):not(.vpscs-subscription-loading) { display:none !important; }
+.vpscs-subscription-host > :not(#vpscs-subscription-list):not(.vpscs-subscription-loading):not(.vpscs-download-block) { display:none !important; }
+/* 「我的订阅」卡片下方的客户端下载（内容来自后台「软件管理 → 版本更新」） */
+.vpscs-download-block { margin-top:18px; padding:18px 20px; border:1px solid #2b3a32; border-radius:18px; background:#131a16; }
+.vpscs-download-head { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px; }
+.vpscs-download-head > span { display:inline-flex; align-items:center; gap:8px; font-size:15px; font-weight:800; color:#edf5f0; }
+.vpscs-download-head em { padding:2px 8px; border:1px solid #2b6b45; border-radius:999px; color:#9ce4bb; background:#12281c; font-size:12px; font-style:normal; font-weight:700; letter-spacing:.02em; }
+.vpscs-download-head small { color:#8fa398; font-size:12px; }
+.vpscs-download-actions { display:grid; grid-template-columns:repeat(auto-fit,minmax(220px,1fr)); gap:10px; }
+.vpscs-download-btn { display:flex; align-items:center; gap:12px; padding:12px 14px; border:1px solid #2c3b33; border-radius:14px; background:#0f1613; text-decoration:none; transition:border-color .18s ease, background .18s ease; }
+.vpscs-download-btn:hover { border-color:#4fbd80; background:#14201a; }
+/* 主题全局 a{color} 会盖掉块内文字色，这里按容器提升优先级 */
+.vpscs-download-block .vpscs-download-btn,
+.vpscs-download-block .vpscs-download-btn b { color:#edf5f0 !important; }
+.vpscs-download-block .vpscs-download-btn small { color:#8fa398 !important; }
+.vpscs-download-ico { flex:0 0 38px; width:38px; height:38px; display:grid; place-items:center; border-radius:11px; color:#9ce4bb; background:#19301f; font-size:18px; }
+.vpscs-download-btn b { display:block; font-size:14px; font-weight:800; }
+.vpscs-download-btn small { display:block; color:#8fa398; font-size:12px; }
+.vpscs-download-cta { flex:0 0 auto; margin-left:auto; padding:8px 16px; border-radius:10px; color:#06100a; background:#4fbd80; font-size:13px; font-weight:800; white-space:nowrap; }
+.vpscs-download-btn:hover .vpscs-download-cta { background:#69d297; }
+@media (max-width:680px) { .vpscs-download-actions { grid-template-columns:1fr; } }
 :is(html.dark, body.dark) .vpscs-subscription-card { background:#17191d; }
 @media (max-width:1000px) { .vpscs-subscription-list { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media (max-width:680px) { .vpscs-subscription-list { grid-template-columns:1fr; } }

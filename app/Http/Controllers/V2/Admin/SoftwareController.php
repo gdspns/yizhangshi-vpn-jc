@@ -29,6 +29,7 @@ class SoftwareController extends Controller
             'latest_version' => 'nullable|string|max:30',
             'windows_download_url' => 'nullable|url:https|max:2000',
             'macos_download_url' => 'nullable|url:https|max:2000',
+            'android_download_url' => 'nullable|url:https|max:2000',
             'update_notes' => 'nullable|string|max:3000',
             'force_update' => 'required|boolean',
         ], [
@@ -36,6 +37,7 @@ class SoftwareController extends Controller
             'api_domain.max' => '接口域名太长了',
             'windows_download_url.url' => 'Windows 下载地址必须是完整的 https 链接',
             'macos_download_url.url' => 'macOS 下载地址必须是完整的 https 链接',
+            'android_download_url.url' => 'Android 下载地址必须是完整的 https 链接',
             'notice.max' => '公告内容最多 300 字',
             'popup_content.max' => '弹窗内容最多 1000 字',
         ]);
