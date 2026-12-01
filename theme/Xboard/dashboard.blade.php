@@ -193,9 +193,10 @@
   .vpscs-period-row > div:last-child { min-width: 0; font-size: 14px !important; white-space: nowrap !important; flex-shrink: 0; }
   @media (max-width: 680px) { .vpscs-period-top .n-card__content { grid-template-columns: 1fr; } }
   /* 着陆页「客户端下载」区块：只在后台填了下载地址时显示对应系统 */
-  .vl-dl-card { padding: 34px; border: 1px solid #2b3a32; border-radius: 22px; background: radial-gradient(circle at 88% 12%, #16301f 0, transparent 46%), #121916; }
-  .vl-dl-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px; margin-bottom: 22px; }
-  .vl-dl-head .vl-h2 { margin: 0 0 8px; }
+  .vl-dl-section { padding: 0; }
+  .vl-dl-card { box-sizing: border-box; width: 100%; max-width: 430px; padding: 22px; border: 1px solid #2b3a32; border-radius: 22px; background: radial-gradient(circle at 88% 12%, #16301f 0, transparent 46%), #121916; }
+  .vl-dl-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+  .vl-dl-head .vl-h2 { margin: 0; font-size: 20px; }
   .vl-dl-head .vl-sub { margin: 0; max-width: none; text-align: left; }
   .vl-dl-ver { flex: 0 0 auto; padding: 7px 13px; border: 1px solid #2b6b45; border-radius: 999px; color: #9ce4bb; background: #12281c; font-size: 13px; font-weight: 750; letter-spacing: .02em; }
   .vl-dl-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
@@ -218,7 +219,8 @@
     .vl-final { padding: 38px 22px; }
     .vl-foot-in { grid-template-columns: 1fr; text-align: center; }
     .vl-foot-in > :last-child { justify-self: center; }
-    .vl-dl-card { padding: 22px; }
+    .vl-dl-section { padding: 0; }
+    .vl-dl-card { padding: 18px; }
     .vl-dl-item { flex-wrap: wrap; }
     .vl-dl-btn { width: 100%; }
   }
@@ -802,7 +804,7 @@
       </div></section>
       <section class="vl-section vl-dl-section" id="vl-download" hidden><div class="vl-wrap"><div class="vl-dl-card">
         <div class="vl-dl-head">
-          <div><h2 class="vl-h2">下载客户端</h2><p class="vl-sub">安装客户端后复制订阅链接即可使用；后台填写了对应系统的下载地址才会显示。</p></div>
+          <div><h2 class="vl-h2">下载客户端</h2></div>
           <span class="vl-dl-ver" id="vl-dl-ver" hidden></span>
         </div>
         <ul class="vl-dl-list" id="vl-dl-list"></ul>
