@@ -5,6 +5,7 @@ namespace App\Http\Controllers\V1\Client;
 use App\Http\Controllers\Controller;
 use App\Models\Server;
 use App\Protocols\General;
+use App\Support\SubscriptionClientFormat;
 use App\Services\Plugin\HookManager;
 use App\Services\ServerService;
 use App\Services\UserService;
@@ -63,7 +64,11 @@ class ClientController extends Controller
         $requestedTypes = $this->parseRequestedTypes($request->input('types'));
         $filterKeywords = $this->parseFilterKeywords($request->input('filter'));
 
-        $protocolClassName = app('protocols.manager')->matchProtocolClassName($clientInfo['flag'])
+        // One subscription URL can serve different clients via their User-Agent.
+        // The legacy Clash exporter omits VLESS, so Clash/Karing need Clash Meta.
+        $flag = $clientInfo['flag'];
+        $protocolClassName = SubscriptionClientFormat::preferredProtocolClassName($flag)
+            ?? app('protocols.manager')->matchProtocolClassName($flag)
             ?? General::class;
 
         $serversFiltered = $this->filterServers(

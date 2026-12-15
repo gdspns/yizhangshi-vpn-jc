@@ -6,6 +6,7 @@ use App\Models\Server;
 use App\Utils\Helper;
 use Illuminate\Support\Arr;
 use App\Support\AbstractProtocol;
+use App\Support\UniqueSubscriptionNames;
 
 class General extends AbstractProtocol
 {
@@ -30,7 +31,7 @@ class General extends AbstractProtocol
 
     public function handle()
     {
-        $servers = $this->servers;
+        $servers = UniqueSubscriptionNames::normalize($this->servers);
         $user = $this->user;
         $uri = '';
 

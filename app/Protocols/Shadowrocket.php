@@ -4,6 +4,7 @@ namespace App\Protocols;
 
 use App\Utils\Helper;
 use App\Support\AbstractProtocol;
+use App\Support\UniqueSubscriptionNames;
 use App\Models\Server;
 
 class Shadowrocket extends AbstractProtocol
@@ -31,7 +32,7 @@ class Shadowrocket extends AbstractProtocol
 
     public function handle()
     {
-        $servers = $this->servers;
+        $servers = UniqueSubscriptionNames::normalize($this->servers);
         $user = $this->user;
 
         $uri = '';

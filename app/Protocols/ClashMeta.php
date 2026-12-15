@@ -7,6 +7,7 @@ use App\Utils\Helper;
 use Illuminate\Support\Facades\File;
 use Symfony\Component\Yaml\Yaml;
 use App\Support\AbstractProtocol;
+use App\Support\UniqueSubscriptionNames;
 
 class ClashMeta extends AbstractProtocol
 {
@@ -150,6 +151,7 @@ class ClashMeta extends AbstractProtocol
         $template = subscribe_template('clashmeta');
 
         $config = Yaml::parse($template);
+        $servers = UniqueSubscriptionNames::forClashMeta($servers, $config, $appName);
         $proxy = [];
         $proxies = [];
 
