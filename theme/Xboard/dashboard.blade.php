@@ -1558,6 +1558,15 @@
       var ICON_CLASH = '<span class="vpscs-client-icon is-clash"></span>';
       var ICON_HIDDIFY = '<span class="vpscs-client-icon is-hiddify"></span>';
 
+      // Karing needs Clash Meta output: the legacy Clash format filters VLESS nodes.
+      function karingSubscriptionUrl(url) {
+        try {
+          var parsed = new URL(url, window.location.origin);
+          parsed.searchParams.set('flag', 'karing');
+          return parsed.toString();
+        } catch (_) { return url; }
+      }
+
       function closeCopyDialog() {
         if (!copyDialog) return;
         copyDialog.classList.remove('is-open');
@@ -1597,6 +1606,7 @@
         body.innerHTML = '<div class="vpscs-copy-list">'
           + '<button type="button" class="vpscs-copy-item" data-act="qr"><span class="vpscs-copy-ico">' + ICON_QR + '</span><span class="vpscs-copy-label">' + T('扫描二维码订阅', 'Scan QR code to subscribe') + '</span></button>'
           + '<button type="button" class="vpscs-copy-item" data-act="copy"><span class="vpscs-copy-ico">' + ICON_COPY + '</span><span class="vpscs-copy-label">' + T('复制订阅地址', 'Copy subscription URL') + '</span></button>'
+          + '<button type="button" class="vpscs-copy-item" data-act="karing"><span class="vpscs-copy-ico">' + ICON_COPY + '</span><span class="vpscs-copy-label">' + T('复制 Karing 订阅（含 VLESS）', 'Copy Karing subscription (VLESS)') + '</span></button>'
           + '<button type="button" class="vpscs-copy-item" data-act="clash"><span class="vpscs-copy-ico">' + ICON_CLASH + '</span><span class="vpscs-copy-label">' + T('导入到 Clash', 'Import to Clash') + '</span></button>'
           + '<button type="button" class="vpscs-copy-item" data-act="hiddify"><span class="vpscs-copy-ico">' + ICON_HIDDIFY + '</span><span class="vpscs-copy-label">' + T('导入到 Hiddify', 'Import to Hiddify') + '</span></button>'
           + '</div>';
@@ -1654,12 +1664,16 @@
         var act = item.getAttribute('data-act');
         var label = item.querySelector('.vpscs-copy-label');
         if (act === 'qr') { renderCopyQr(); return; }
-        if (act === 'copy') {
-          copyText(copyTarget.url).then(function (ok) {
+        if (act === 'copy' || act === 'karing') {
+          var address = act === 'karing' ? karingSubscriptionUrl(copyTarget.url) : copyTarget.url;
+          var originalLabel = act === 'karing'
+            ? T('复制 Karing 订阅（含 VLESS）', 'Copy Karing subscription (VLESS)')
+            : T('复制订阅地址', 'Copy subscription URL');
+          copyText(address).then(function (ok) {
             if (ok) {
               label.textContent = T('已复制订阅地址 ✓', 'Copied ✓');
               item.classList.add('is-ok');
-              setTimeout(function () { label.textContent = T('复制订阅地址', 'Copy subscription URL'); item.classList.remove('is-ok'); }, 2000);
+              setTimeout(function () { label.textContent = originalLabel; item.classList.remove('is-ok'); }, 2000);
             } else {
               label.textContent = T('复制失败，请长按弹窗内地址', 'Copy failed, long-press the URL below');
               var body = copyDialog.querySelector('.vpscs-copy-body');
@@ -1668,7 +1682,7 @@
                 fallback.className = 'vpscs-copy-fallback';
                 fallback.readOnly = true;
                 fallback.rows = 3;
-                fallback.value = copyTarget.url;
+                fallback.value = address;
                 body.appendChild(fallback);
               }
               var field = body.querySelector('.vpscs-copy-fallback');
