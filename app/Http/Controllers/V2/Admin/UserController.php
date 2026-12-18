@@ -47,8 +47,8 @@ class UserController extends Controller
     }
 
     /**
-     * 编辑弹窗里改某条订阅的流量 / 到期时间。
-     * 只动这两个字段，不碰邮箱、套餐、权限组，避免误改整个账号。
+     * 编辑弹窗里改某条订阅的流量 / 到期时间 / 限速。
+     * 只动明确提交的字段，不碰邮箱、套餐、权限组，避免误改整个账号。
      */
     public function updateSubscription(Request $request)
     {
@@ -56,6 +56,7 @@ class UserController extends Controller
             'id' => 'required|integer',
             'transfer_enable' => 'nullable|numeric|min:0',
             'expired_at' => 'nullable|integer',
+            'speed_limit' => 'sometimes|integer|min:0',
         ]);
 
         $user = User::find((int) $request->input('id'));
@@ -72,6 +73,9 @@ class UserController extends Controller
             $value = $payload['expired_at'];
             $user->expired_at = ($value === null || $value === '') ? null : (int) $value;
         }
+        if (array_key_exists('speed_limit', $payload)) {
+            $user->speed_limit = (int) $payload['speed_limit'];
+        }
 
         $user->save();
 
@@ -79,6 +83,7 @@ class UserController extends Controller
             'id' => $user->id,
             'transfer_enable' => $user->transfer_enable,
             'expired_at' => $user->expired_at,
+            'speed_limit' => $user->speed_limit,
             'u' => $user->u,
             'd' => $user->d,
         ]);
@@ -438,6 +443,7 @@ class UserController extends Controller
                 'u' => $profile->u,
                 'd' => $profile->d,
                 'transfer_enable' => $profile->transfer_enable,
+                'speed_limit' => $profile->speed_limit,
                 'is_current' => false,
             ];
         }

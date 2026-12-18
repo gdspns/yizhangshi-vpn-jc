@@ -851,7 +851,7 @@
         });
       }
       function subscriptionSignature(items) {
-        return (items || []).map(function (item) { return [item.id, profileNo(item, 0), item.name, item.expired_at, item.transfer_enable, item.u, item.d].join(':'); }).join(',');
+        return (items || []).map(function (item) { return [item.id, profileNo(item, 0), item.name, item.expired_at, item.transfer_enable, item.speed_limit, item.u, item.d].join(':'); }).join(',');
       }
 
       // ---- 列表行上的「订阅 / 到期时间」 ----
@@ -1065,7 +1065,7 @@
           body: JSON.stringify(body || {}),
         }).then(function (response) {
           return response.json().catch(function () { return {}; }).then(function (payload) {
-            if (!response.ok) throw new Error((payload && payload.message) || ('请求失败（' + response.status + '）'));
+            if (!response.ok || (payload && payload.status === 'fail')) throw new Error((payload && payload.message) || ('请求失败（' + response.status + '）'));
             return payload && Object.prototype.hasOwnProperty.call(payload, 'data') ? payload.data : payload;
           });
         });
@@ -1166,6 +1166,16 @@
           })
           .catch(function (error) { subscriptionStatus(box, '保存失败：' + error.message, 'error'); });
       }
+      function saveSubscriptionSpeed(box, item, speed) {
+        subscriptionStatus(box, '正在保存限速…');
+        subscriptionRequest('/user/subscription/update', { id: item.id, speed_limit: speed })
+          .then(function (data) {
+            item.speed_limit = data && data.speed_limit != null ? Number(data.speed_limit) : speed;
+            repaintSubscriptionPanel(item.speed_limit === 0 ? '已设为不限速' : '限速已改为 ' + item.speed_limit + ' Mbps', 'ok');
+            scheduleUserListRefresh();
+          })
+          .catch(function (error) { subscriptionStatus(box, '保存失败：' + error.message, 'error'); });
+      }
       function paintSubscriptionDetail(box, index) {
         var item = profiles[index] || {};
         // 「当前订阅」= 列表那一行正在显示的那条（后端已把它排在第一位）。
@@ -1195,6 +1205,13 @@
           + '<button type="button" data-act="traffic-plus100">+100G</button>'
           + '<button type="button" class="is-primary" data-act="traffic-save">保存</button>';
         detail.appendChild(traffic);
+
+        var speed = document.createElement('div');
+        speed.className = 'vpscs-sub-line vpscs-sub-edit';
+        speed.innerHTML = '<span class="vpscs-sub-key">限速</span>'
+          + '<input class="vpscs-sub-speed" type="number" min="0" step="1" value="' + (item.speed_limit == null ? '' : Number(item.speed_limit)) + '"><span class="vpscs-sub-unit">Mbps（0 = 不限速）</span>'
+          + '<button type="button" class="is-primary" data-act="speed-save">保存</button>';
+        detail.appendChild(speed);
 
         var used = document.createElement('div');
         used.className = 'vpscs-sub-line is-muted';
@@ -1241,7 +1258,14 @@
           var subject = profiles[Math.min(Math.max(0, Number(box.dataset.index || 0)), Math.max(0, profiles.length - 1))] || {};
           var act = button.getAttribute('data-act');
           var amount = detail.querySelector('.vpscs-sub-amount');
+          var speedField = detail.querySelector('.vpscs-sub-speed');
           var dateField = detail.querySelector('.vpscs-sub-date');
+          if (act === 'speed-save') {
+            var speedValue = speedField.value.trim();
+            if (speedValue === '' || !/^\d+$/.test(speedValue)) { subscriptionStatus(box, '请输入非负整数限速，0 表示不限速', 'error'); return; }
+            saveSubscriptionSpeed(box, subject, Number(speedValue));
+            return;
+          }
           if (act === 'traffic-save') {
             saveSubscriptionTraffic(box, subject, Math.max(0, Number(amount.value || 0)));
             return;
